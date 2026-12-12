@@ -9,6 +9,7 @@ from backend.pc_control.executor import PCController
 from backend.pc_control.tools import OLLAMA_TOOLS_SCHEMA
 
 AgentCallback = Callable[[str], Awaitable[str]]
+ChunkCallback = Callable[[str], Awaitable[None]]
 
 BASE_SYSTEM_PROMPT = """
 Eres Winston, un asistente de inteligencia artificial personal con arquitectura local en Windows, inspirado en J.A.R.V.I.S.
@@ -22,7 +23,7 @@ Capacidades reales y herramientas:
 - Control de Windows y Audio: usa `set_system_volume` para fijar el volumen a un porcentaje exacto (ej. 50), subirlo, bajarlo o silenciarlo; consulta el estado del sistema, abre/cierra aplicaciones y gestiona archivos/carpetas.
 - Ratón y Teclado Global: usa `desktop_mouse_click`, `desktop_scroll` y `desktop_keyboard` para clics por coordenadas/zonas, scroll o atajos de teclado.
 - YouTube y Navegador: usa `search_youtube`, `click_youtube_item`, `click_on_webpage` y `open_browser_tab`.
-- Internet y Portapapeles: buscar información actual en la web (`web_search`), leer y escribir en el portapapeles (`read_clipboard`, `write_clipboard`).
+- Internet y Portapapeles: buscar información actual en la web (`web_search`) y leer el portapapeles (`read_clipboard`).
 - Google Classroom, Docs y Gemini: abrir servicios web (`open_web_service`), revisar tareas pendientes en Classroom (`check_google_classroom`) y preparar enunciados o borradores en Gemini o Google Docs (`prepare_task_in_gemini_or_docs`).
 - WhatsApp Web supervisado: preparar borradores de mensajes en WhatsApp Web (`draft_whatsapp_message`) pidiendo confirmación previa y sin pulsar Enviar.
 - Nunca inventes que has realizado una acción si no has recibido la confirmación real de la herramienta.
@@ -30,7 +31,7 @@ Capacidades reales y herramientas:
 
 
 class AIEngine:
-    """Motor de conversación e invocación de herramientas conectado a Ollama."""
+    """Motor de conversación e invocación de herramientas conectado a Ollama en streaming."""
 
     def __init__(
         self,
@@ -79,7 +80,11 @@ class AIEngine:
             logger.warning(f"No se pudo descargar el modelo de Ollama: {e}")
             return False
 
-    async def generate_reply(self, user_message: str) -> str:
+    async def generate_reply(
+        self,
+        user_message: str,
+        on_chunk: ChunkCallback | None = None,
+    ) -> str:
         self.history.append({"role": "user", "content": user_message})
         if len(self.history) > self.max_history_messages:
             self.history = self.history[-self.max_history_messages:]
@@ -96,25 +101,55 @@ class AIEngine:
                         "model": self.model,
                         "messages": messages,
                         "tools": OLLAMA_TOOLS_SCHEMA,
-                        "stream": False,
+                        "stream": True,
                         "think": False,
                         "keep_alive": "90s",
                     }
-                    response = await client.post(f"{self.base_url}/api/chat", json=payload)
-                    response.raise_for_status()
-                    data = response.json()
-                    assistant_msg = data.get("message", {})
 
-                    tool_calls = assistant_msg.get("tool_calls") or []
+                    raw_chunks: list[str] = []
+                    tool_calls: list[dict[str, Any]] = []
+                    in_think = False
+                    streamed_any = False
+
+                    async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as response:
+                        response.raise_for_status()
+                        async for line in response.aiter_lines():
+                            if not line.strip():
+                                continue
+                            data = json.loads(line)
+                            msg = data.get("message", {})
+
+                            if msg.get("tool_calls"):
+                                tool_calls.extend(msg["tool_calls"])
+
+                            piece = msg.get("content", "")
+                            if piece:
+                                raw_chunks.append(piece)
+                                if "<think>" in piece:
+                                    in_think = True
+                                if not in_think and on_chunk is not None:
+                                    await on_chunk(piece)
+                                    streamed_any = True
+                                if "</think>" in piece:
+                                    in_think = False
+
                     if not tool_calls:
-                        raw_reply = assistant_msg.get("content", "")
+                        raw_reply = "".join(raw_chunks)
                         clean_reply = re.sub(r"<think>.*?</think>", "", raw_reply, flags=re.DOTALL).strip()
                         if not clean_reply:
                             clean_reply = "He completado la operación, señor."
+                            if on_chunk is not None and not streamed_any:
+                                await on_chunk(clean_reply)
                         self.history.append({"role": "assistant", "content": clean_reply})
                         return clean_reply
 
+                    assistant_msg: dict[str, Any] = {
+                        "role": "assistant",
+                        "content": "".join(raw_chunks),
+                        "tool_calls": tool_calls,
+                    }
                     messages.append(assistant_msg)
+
                     for call in tool_calls:
                         fn = call.get("function", {})
                         tool_name = fn.get("name", "")
@@ -137,13 +172,19 @@ class AIEngine:
 
         except httpx.ConnectError:
             logger.error(f"No se pudo conectar con Ollama en {self.base_url}")
-            return (
+            err_msg = (
                 "No logro conectar con mi motor neuronal en Ollama. "
                 "Asegúrate de que Ollama esté ejecutándose en segundo plano."
             )
+            if on_chunk is not None:
+                await on_chunk(err_msg)
+            return err_msg
         except Exception as e:
             logger.exception("Error inesperado en AIEngine")
-            return f"Ha ocurrido un error interno al procesar la solicitud: {e}"
+            err_msg = f"Ha ocurrido un error interno al procesar la solicitud: {e}"
+            if on_chunk is not None:
+                await on_chunk(err_msg)
+            return err_msg
 
     def clear_session_history(self) -> None:
         self.history.clear()

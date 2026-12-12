@@ -6,7 +6,7 @@ from backend.memory.manager import MemoryManager
 from backend.pc_control.executor import PCController, ApprovalCallback
 from backend.agent.autonomous import AutonomousAgent
 from backend.voice.manager import VoiceManager
-from backend.ai.engine import AIEngine
+from backend.ai.engine import AIEngine, ChunkCallback
 
 
 class WinstonCore:
@@ -61,20 +61,30 @@ class WinstonCore:
         except Exception as e:
             logger.debug(f"Extracción de memoria omitida: {e}")
 
-    async def process_user_input(self, text: str) -> str:
+    async def process_user_input(
+        self,
+        text: str,
+        on_chunk: ChunkCallback | None = None,
+    ) -> str:
         lower = text.lower().strip(" .¡!¿?")
         if any(p in lower for p in ["activa el modo juego", "activar modo juego", "modo juego activado"]):
             await self.set_game_mode(True)
-            return "Modo Juego activado, Jesús. He vaciado la memoria de tu RTX 5060 y pausado los sensores."
+            msg = "Modo Juego activado, Jesús. He vaciado la memoria de tu RTX 5060 y pausado los sensores."
+            if on_chunk is not None:
+                await on_chunk(msg)
+            return msg
         if any(p in lower for p in ["desactiva el modo juego", "salir del modo juego", "desactivar modo juego"]):
             await self.set_game_mode(False)
-            return "Modo Juego desactivado. Todos los sistemas de Winston vuelven a estar operativos."
+            msg = "Modo Juego desactivado. Todos los sistemas de Winston vuelven a estar operativos."
+            if on_chunk is not None:
+                await on_chunk(msg)
+            return msg
 
         await self.events.publish("user_message_received", {"text": text})
         await self.events.publish("winston_state_changed", {"state": "thinking"})
 
         try:
-            reply = await self.ai.generate_reply(text)
+            reply = await self.ai.generate_reply(text, on_chunk=on_chunk)
         finally:
             await self.events.publish("winston_state_changed", {"state": "idle"})
 

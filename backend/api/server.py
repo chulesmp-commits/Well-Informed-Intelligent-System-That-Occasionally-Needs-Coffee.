@@ -179,22 +179,18 @@ async def speak_tracked(text: str) -> None:
 
 
 async def _stream_and_speak(user_prompt: str) -> None:
-    """Procesa la petición, emite la respuesta en streaming al HUD y la locuta."""
+    """Procesa la petición emitiendo cada token en vivo al HUD y locuta al finalizar."""
     msg_id = str(uuid.uuid4())
     await ws_manager.broadcast({"type": "reply_start", "id": msg_id})
 
-    reply = await winston.process_user_input(user_prompt)
-
-    # Emisión fluida por fragmentos hacia el HUD
-    chunk_size = 14
-    for i in range(0, len(reply), chunk_size):
+    async def _on_chunk(chunk: str) -> None:
         await ws_manager.broadcast({
             "type": "reply_chunk",
             "id": msg_id,
-            "chunk": reply[i:i + chunk_size],
+            "chunk": chunk,
         })
-        await asyncio.sleep(0.012)
 
+    reply = await winston.process_user_input(user_prompt, on_chunk=_on_chunk)
     await ws_manager.broadcast({"type": "reply_end", "id": msg_id, "text": reply})
     await speak_tracked(reply)
 
