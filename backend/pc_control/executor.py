@@ -9,6 +9,7 @@ from loguru import logger
 from backend.web_automation.tools_ext import execute_web_tool
 from backend.pc_control.desktop_input import execute_desktop_input_tool
 from backend.pc_control.screen_vision import execute_screen_vision_tool
+from backend.pc_control.clipboard_files import execute_clipboard_tool
 
 ApprovalCallback = Callable[[str, dict[str, Any]], Awaitable[bool]]
 
@@ -84,6 +85,10 @@ class PCController:
     async def execute_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
         """Enruta y ejecuta herramientas web (Fase 9) o herramientas locales de Windows."""
         try:
+            clip_res = await execute_clipboard_tool(tool_name, arguments)
+            if clip_res is not None:
+                return clip_res
+
             web_result = await execute_web_tool(tool_name, arguments, self.approval_callback)
             if web_result is not None:
                 return web_result

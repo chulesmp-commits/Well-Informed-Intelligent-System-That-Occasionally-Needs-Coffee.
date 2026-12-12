@@ -1,4 +1,5 @@
 import ctypes
+from ctypes import wintypes
 import os
 import sys
 import threading
@@ -30,7 +31,6 @@ def setup_logging() -> None:
 
 
 def _load_official_icon() -> Image.Image:
-    """Carga el icono oficial assets/winston.ico o genera uno de respaldo."""
     ico_path = BUNDLE_DIR / "assets" / "winston.ico"
     if ico_path.exists():
         try:
@@ -46,7 +46,6 @@ def _load_official_icon() -> Image.Image:
 
 
 def _apply_window_icon(window_title: str) -> None:
-    """Aplica el icono oficial .ico a la ventana y barra de tareas de Windows."""
     ico_path = BUNDLE_DIR / "assets" / "winston.ico"
     if not ico_path.exists():
         return
@@ -72,6 +71,30 @@ def _apply_window_icon(window_title: str) -> None:
             user32.SendMessageW(hwnd, WM_SETICON, 1, hicon_big)
     except Exception as e:
         logger.debug(f"No se pudo fijar el icono Win32: {e}")
+
+
+def _listen_global_hotkey(toggle_callback: Any) -> None:
+    """Escucha el atajo global Alt + W en Windows para mostrar/ocultar el HUD."""
+    try:
+        user32 = ctypes.windll.user32
+        MOD_ALT = 0x0001
+        MOD_NOREPEAT = 0x4000
+        VK_W = 0x57
+        WM_HOTKEY = 0x0312
+        HOTKEY_ID = 101
+
+        if not user32.RegisterHotKey(None, HOTKEY_ID, MOD_ALT | MOD_NOREPEAT, VK_W):
+            logger.warning("No se pudo registrar el atajo global Alt+W (puede estar en uso).")
+            return
+
+        msg = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
+            if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
+                toggle_callback()
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+    except Exception as e:
+        logger.debug(f"Error en bucle de atajo global: {e}")
 
 
 def _start_backend(host: str, port: int) -> None:
@@ -100,6 +123,8 @@ def run_desktop_app() -> None:
     overlay = ScreenOverlay(events=winston.events)
     threading.Thread(target=overlay.run, daemon=True).start()
 
+    hud_state = {"visible": True}
+
     hud_window = webview.create_window(
         title="W.I.N.S.T.O.N.",
         url=url,
@@ -110,14 +135,26 @@ def run_desktop_app() -> None:
     )
 
     def on_hud_closing() -> bool:
+        hud_state["visible"] = False
         hud_window.hide()
         return False
 
     hud_window.events.closing += on_hud_closing
 
     def show_hud(icon: Any = None, item: Any = None) -> None:
+        hud_state["visible"] = True
         hud_window.show()
         hud_window.restore()
+
+    def toggle_hud() -> None:
+        try:
+            if hud_state["visible"]:
+                hud_state["visible"] = False
+                hud_window.hide()
+            else:
+                show_hud()
+        except Exception as e:
+            logger.debug(f"Error alternando ventana con Alt+W: {e}")
 
     def quit_app(icon: Any = None, item: Any = None) -> None:
         if icon:
@@ -130,15 +167,16 @@ def run_desktop_app() -> None:
 
     def start_tray() -> None:
         menu = pystray.Menu(
-            pystray.MenuItem("Abrir Panel W.I.N.S.T.O.N.", show_hud, default=True),
+            pystray.MenuItem("Abrir / Ocultar W.I.N.S.T.O.N. (Alt+W)", lambda i, it: toggle_hud(), default=True),
             pystray.MenuItem("Cerrar Winston completamente", quit_app),
         )
-        tray = pystray.Icon("Winston", _load_official_icon(), "W.I.N.S.T.O.N. — En línea", menu)
+        tray = pystray.Icon("Winston", _load_official_icon(), "W.I.N.S.T.O.N. — En línea (Alt+W)", menu)
         tray.run()
 
     def on_gui_ready() -> None:
         threading.Thread(target=_apply_window_icon, args=("W.I.N.S.T.O.N.",), daemon=True).start()
         threading.Thread(target=start_tray, daemon=True).start()
+        threading.Thread(target=_listen_global_hotkey, args=(toggle_hud,), daemon=True).start()
 
     webview.start(on_gui_ready)
 

@@ -1,4 +1,5 @@
 import asyncio
+import ctypes
 import uuid
 from typing import Any
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -8,6 +9,7 @@ from loguru import logger
 from backend.core.config import BASE_DIR, settings
 from backend.core.orchestrator import WinstonCore
 from backend.core.updater import updater
+from backend.pc_control.clipboard_files import process_uploaded_attachment
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 
@@ -73,15 +75,86 @@ class ConnectionManager:
 
 ws_manager = ConnectionManager()
 winston = WinstonCore(approval_callback=ws_manager.request_ui_approval)
+active_speak_task: asyncio.Task[Any] | None = None
+
+
+def _force_stop_audio_devices() -> None:
+    """Detiene cualquier reproducción TTS activa en Windows."""
+    try:
+        import pygame
+        if pygame.mixer.get_init():
+            pygame.mixer.music.stop()
+    except Exception:
+        pass
+    try:
+        import sounddevice as sd
+        sd.stop()
+    except Exception:
+        pass
+    try:
+        ctypes.windll.winmm.mciSendStringW("stop all", None, 0, None)
+    except Exception:
+        pass
+
+
+async def stop_winston_speaking() -> None:
+    """Interrumpe al instante la voz de Winston (Barge-in)."""
+    global active_speak_task
+    if active_speak_task and not active_speak_task.done():
+        active_speak_task.cancel()
+        active_speak_task = None
+    await asyncio.to_thread(_force_stop_audio_devices)
+    await winston.events.publish("winston_state_changed", {"state": "idle"})
+    await ws_manager.broadcast({"type": "state", "state": "idle"})
+
+
+async def speak_tracked(text: str) -> None:
+    """Reproduce la voz rastreando la tarea para poder interrumpirla en cualquier momento."""
+    global active_speak_task
+    await stop_winston_speaking()
+    if not winston.voice.enabled or not text.strip():
+        return
+
+    async def _run() -> None:
+        try:
+            await ws_manager.broadcast({"type": "state", "state": "speaking"})
+            await winston.voice.speak_if_enabled(text)
+        except asyncio.CancelledError:
+            await asyncio.to_thread(_force_stop_audio_devices)
+        finally:
+            await ws_manager.broadcast({"type": "state", "state": "idle"})
+
+    active_speak_task = asyncio.create_task(_run())
+    await active_speak_task
+
+
+async def _stream_and_speak(user_prompt: str) -> None:
+    """Procesa la petición, emite la respuesta en streaming al HUD y la locuta."""
+    msg_id = str(uuid.uuid4())
+    await ws_manager.broadcast({"type": "reply_start", "id": msg_id})
+
+    reply = await winston.process_user_input(user_prompt)
+
+    # Emisión fluida por fragmentos hacia el HUD
+    chunk_size = 14
+    for i in range(0, len(reply), chunk_size):
+        await ws_manager.broadcast({
+            "type": "reply_chunk",
+            "id": msg_id,
+            "chunk": reply[i:i + chunk_size],
+        })
+        await asyncio.sleep(0.012)
+
+    await ws_manager.broadcast({"type": "reply_end", "id": msg_id, "text": reply})
+    await speak_tracked(reply)
 
 
 async def handle_wake_word_command(spoken_text: str) -> None:
     """Procesa un comando recibido tras decir 'Winston'."""
     try:
+        await stop_winston_speaking()
         await ws_manager.broadcast({"type": "user_spoken", "text": spoken_text})
-        reply = await winston.process_user_input(spoken_text)
-        await ws_manager.broadcast({"type": "reply", "text": reply})
-        await winston.voice.speak_if_enabled(reply)
+        await _stream_and_speak(spoken_text)
     except Exception as e:
         logger.exception("Error procesando comando Wake Word")
         await ws_manager.broadcast({"type": "reply", "text": f"⚠️ Error al procesar voz: {e}"})
@@ -89,7 +162,10 @@ async def handle_wake_word_command(spoken_text: str) -> None:
 
 def _bind_winston_events() -> None:
     async def on_state_changed(payload: dict[str, Any]) -> None:
-        await ws_manager.broadcast({"type": "state", "state": payload.get("state", "idle")})
+        state = payload.get("state", "idle")
+        if state == "listening":
+            await asyncio.to_thread(_force_stop_audio_devices)
+        await ws_manager.broadcast({"type": "state", "state": state})
 
     async def on_audio_level(payload: dict[str, Any]) -> None:
         await ws_manager.broadcast({"type": "audio_level", "level": payload.get("level", 0.0)})
@@ -138,6 +214,7 @@ async def startup_event() -> None:
 
 @app.on_event("shutdown")
 async def shutdown_event() -> None:
+    await stop_winston_speaking()
     await winston.stop()
 
 
@@ -151,11 +228,21 @@ async def serve_overlay() -> FileResponse:
     return FileResponse(str(FRONTEND_DIR / "overlay.html"))
 
 
-async def _process_chat_task(user_text: str) -> None:
+async def _process_chat_task(user_text: str, attachment: dict[str, Any] | None = None) -> None:
     try:
-        reply = await winston.process_user_input(user_text)
-        await ws_manager.broadcast({"type": "reply", "text": reply})
-        await winston.voice.speak_if_enabled(reply)
+        await stop_winston_speaking()
+        full_prompt = user_text
+        if attachment and attachment.get("data_base64"):
+            uploads_dir = settings.data_dir / "uploads"
+            extracted = await process_uploaded_attachment(
+                str(attachment.get("name", "archivo")),
+                str(attachment["data_base64"]),
+                uploads_dir,
+            )
+            instruction = user_text or "Analiza el archivo adjunto y explícame lo más importante."
+            full_prompt = f"{instruction}\n\n{extracted}"
+
+        await _stream_and_speak(full_prompt)
     except Exception as e:
         logger.exception("Error procesando chat escrito")
         await ws_manager.broadcast({"type": "reply", "text": f"⚠️ Error interno: {e}"})
@@ -163,14 +250,13 @@ async def _process_chat_task(user_text: str) -> None:
 
 async def _process_listen_task() -> None:
     try:
+        await stop_winston_speaking()
         spoken = await winston.voice.listen()
         if not spoken:
             await ws_manager.broadcast({"type": "voice_empty"})
             return
         await ws_manager.broadcast({"type": "user_spoken", "text": spoken})
-        reply = await winston.process_user_input(spoken)
-        await ws_manager.broadcast({"type": "reply", "text": reply})
-        await winston.voice.speak_if_enabled(reply)
+        await _stream_and_speak(spoken)
     except Exception as e:
         logger.exception("Error en botón Hablar ahora")
         await ws_manager.broadcast({"type": "reply", "text": f"⚠️ Error en voz: {e}"})
@@ -214,13 +300,17 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     bool(data.get("approved", False)),
                 )
 
+            elif msg_type == "stop_speaking":
+                asyncio.create_task(stop_winston_speaking())
+
             elif msg_type == "start_update":
                 asyncio.create_task(_run_update_task())
 
             elif msg_type == "chat":
                 user_text = str(data.get("text", "")).strip()
-                if user_text:
-                    asyncio.create_task(_process_chat_task(user_text))
+                attachment = data.get("attachment")
+                if user_text or attachment:
+                    asyncio.create_task(_process_chat_task(user_text, attachment))
 
             elif msg_type == "listen":
                 asyncio.create_task(_process_listen_task())
@@ -229,7 +319,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 active = winston.voice.toggle_voice()
                 await ws_manager.broadcast({"type": "voice_status", "enabled": active})
                 if active:
-                    asyncio.create_task(winston.voice.speak_if_enabled("Sistemas de voz en línea."))
+                    asyncio.create_task(speak_tracked("Sistemas de voz en línea."))
+                else:
+                    asyncio.create_task(stop_winston_speaking())
 
             elif msg_type == "toggle_wake_word":
                 active = winston.voice.toggle_wake_word()

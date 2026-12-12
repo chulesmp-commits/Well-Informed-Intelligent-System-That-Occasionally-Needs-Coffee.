@@ -147,3 +147,5 @@ from backend.pc_control.desktop_input import DESKTOP_INPUT_TOOLS_SCHEMA
 OLLAMA_TOOLS_SCHEMA.extend(DESKTOP_INPUT_TOOLS_SCHEMA)
 from backend.pc_control.screen_vision import SCREEN_VISION_TOOLS_SCHEMA
 OLLAMA_TOOLS_SCHEMA.extend(SCREEN_VISION_TOOLS_SCHEMA)
+from backend.pc_control.clipboard_files import CLIPBOARD_TOOLS_SCHEMA
+OLLAMA_TOOLS_SCHEMA.extend(CLIPBOARD_TOOLS_SCHEMA)
