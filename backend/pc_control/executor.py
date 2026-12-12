@@ -9,7 +9,6 @@ from loguru import logger
 from backend.web_automation.tools_ext import execute_web_tool
 from backend.pc_control.desktop_input import execute_desktop_input_tool
 from backend.pc_control.screen_vision import execute_screen_vision_tool
-from backend.pc_control.clipboard_files import execute_clipboard_tool
 
 ApprovalCallback = Callable[[str, dict[str, Any]], Awaitable[bool]]
 
