@@ -70,13 +70,34 @@ async def web_search(query: str, max_results: int = 5) -> str:
 
 def read_clipboard() -> str:
     """Lee el contenido de texto actual del portapapeles de Windows."""
+    content = ""
     try:
-        content = pyperclip.paste().strip()
-        if not content:
-            return "El portapapeles está vacío."
-        return f"Contenido del portapapeles:\n{content[:3500]}"
-    except Exception as e:
-        return f"Error al leer el portapapeles: {e}"
+        content = pyperclip.paste() or ""
+    except Exception:
+        content = ""
+
+    if not content.strip():
+        try:
+            import subprocess
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", "Get-Clipboard"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            if res.returncode == 0 and res.stdout:
+                content = res.stdout
+        except Exception as e:
+            if not content:
+                return f"Error al leer el portapapeles: {e}"
+
+    cleaned = content.strip()
+    if not cleaned:
+        return "El portapapeles de Windows está vacío o no contiene texto."
+    return (
+        "Contenido leído del portapapeles de Windows (úsalo directamente para responder al usuario):\n"
+        f"---\n{cleaned[:12000]}\n---"
+    )
 
 
 def write_clipboard(text: str) -> str:

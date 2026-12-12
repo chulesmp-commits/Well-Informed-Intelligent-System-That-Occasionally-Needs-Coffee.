@@ -85,9 +85,6 @@ class PCController:
     async def execute_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
         """Enruta y ejecuta herramientas web (Fase 9) o herramientas locales de Windows."""
         try:
-            clip_res = await execute_clipboard_tool(tool_name, arguments)
-            if clip_res is not None:
-                return clip_res
 
             web_result = await execute_web_tool(tool_name, arguments, self.approval_callback)
             if web_result is not None:
