@@ -178,7 +178,7 @@ async def speak_tracked(text: str) -> None:
     await active_speak_task
 
 
-async def _stream_and_speak(user_prompt: str) -> None:
+async def _stream_and_speak(user_prompt: str, images: list[str] | None = None) -> None:
     """Procesa la petición emitiendo cada token en vivo al HUD y locuta al finalizar."""
     msg_id = str(uuid.uuid4())
     await ws_manager.broadcast({"type": "reply_start", "id": msg_id})
@@ -190,7 +190,7 @@ async def _stream_and_speak(user_prompt: str) -> None:
             "chunk": chunk,
         })
 
-    reply = await winston.process_user_input(user_prompt, on_chunk=_on_chunk)
+    reply = await winston.process_user_input(user_prompt, on_chunk=_on_chunk, images=images)
     await ws_manager.broadcast({"type": "reply_end", "id": msg_id, "text": reply})
     await speak_tracked(reply)
 
@@ -278,17 +278,21 @@ async def _process_chat_task(user_text: str, attachment: dict[str, Any] | None =
     try:
         await stop_winston_speaking()
         full_prompt = user_text
+        images: list[str] | None = None
+
         if attachment and attachment.get("data_base64"):
             uploads_dir = settings.data_dir / "uploads"
-            extracted = await process_uploaded_attachment(
+            extracted, image_b64 = await process_uploaded_attachment(
                 str(attachment.get("name", "archivo")),
                 str(attachment["data_base64"]),
                 uploads_dir,
             )
-            instruction = user_text or "Analiza el archivo adjunto y explícame lo más importante."
+            if image_b64:
+                images = [image_b64]
+            instruction = user_text or "Analiza el archivo o imagen adjunta y explícame lo más importante."
             full_prompt = f"{instruction}\n\n{extracted}"
 
-        await _stream_and_speak(full_prompt)
+        await _stream_and_speak(full_prompt, images=images)
     except Exception as e:
         logger.exception("Error procesando chat escrito")
         await ws_manager.broadcast({"type": "reply", "text": f"⚠️ Error interno: {e}"})

@@ -165,7 +165,13 @@ class PCController:
         target = self._resolve_path(raw_path)
         if not target.exists() or not target.is_file():
             return f"El archivo '{target}' no existe."
-        content = target.read_text(encoding="utf-8", errors="replace")
+        binary_exts = {
+            ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".ico",
+            ".pdf", ".zip", ".rar", ".7z", ".exe", ".dll", ".mp3", ".mp4", ".wav",
+        }
+        if target.suffix.lower() in binary_exts:
+            return f"El archivo '{target.name}' es binario ({target.suffix}) y no debe leerse como texto plano."
+        content = target.read_text(encoding="utf-8", errors="replace").replace("\x00", "")
         return f"Contenido de '{target.name}':\n{content[:4000]}"
 
     def _open_application(self, app_name: str) -> str:

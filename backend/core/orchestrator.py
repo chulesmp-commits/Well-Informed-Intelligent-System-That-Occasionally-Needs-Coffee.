@@ -65,6 +65,7 @@ class WinstonCore:
         self,
         text: str,
         on_chunk: ChunkCallback | None = None,
+        images: list[str] | None = None,
     ) -> str:
         lower = text.lower().strip(" .¡!¿?")
         if any(p in lower for p in ["activa el modo juego", "activar modo juego", "modo juego activado"]):
@@ -84,7 +85,7 @@ class WinstonCore:
         await self.events.publish("winston_state_changed", {"state": "thinking"})
 
         try:
-            reply = await self.ai.generate_reply(text, on_chunk=on_chunk)
+            reply = await self.ai.generate_reply(text, on_chunk=on_chunk, images=images)
         finally:
             await self.events.publish("winston_state_changed", {"state": "idle"})
 

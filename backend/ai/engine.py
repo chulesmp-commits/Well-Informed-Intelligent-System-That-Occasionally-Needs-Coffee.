@@ -32,7 +32,7 @@ Capacidades reales y herramientas:
 
 
 class AIEngine:
-    """Motor de conversación e invocación de herramientas conectado a Ollama en streaming."""
+    """Motor de conversación, visión multimodal e invocación de herramientas en Ollama."""
 
     def __init__(
         self,
@@ -85,8 +85,13 @@ class AIEngine:
         self,
         user_message: str,
         on_chunk: ChunkCallback | None = None,
+        images: list[str] | None = None,
     ) -> str:
-        self.history.append({"role": "user", "content": user_message})
+        user_entry: dict[str, Any] = {"role": "user", "content": user_message}
+        if images:
+            user_entry["images"] = images
+
+        self.history.append(user_entry)
         if len(self.history) > self.max_history_messages:
             self.history = self.history[-self.max_history_messages:]
 
@@ -105,6 +110,7 @@ class AIEngine:
                         "stream": True,
                         "think": False,
                         "keep_alive": "90s",
+                        "options": {"num_ctx": 8192},
                     }
 
                     raw_chunks: list[str] = []
@@ -113,7 +119,14 @@ class AIEngine:
                     streamed_any = False
 
                     async with client.stream("POST", f"{self.base_url}/api/chat", json=payload) as response:
-                        response.raise_for_status()
+                        if response.status_code >= 400:
+                            err_body = (await response.aread()).decode("utf-8", errors="replace")
+                            logger.error(f"Ollama HTTP {response.status_code}: {err_body}")
+                            if user_entry.get("images"):
+                                user_entry.pop("images", None)
+                                continue
+                            response.raise_for_status()
+
                         async for line in response.aiter_lines():
                             if not line.strip():
                                 continue
@@ -141,6 +154,7 @@ class AIEngine:
                             clean_reply = "He completado la operación, señor."
                             if on_chunk is not None and not streamed_any:
                                 await on_chunk(clean_reply)
+                        user_entry.pop("images", None)
                         self.history.append({"role": "assistant", "content": clean_reply})
                         return clean_reply
 
@@ -169,9 +183,12 @@ class AIEngine:
 
                         messages.append({"role": "tool", "content": tool_output})
 
+            user_entry.pop("images", None)
             return "He ejecutado varios pasos, pero la tarea requiere dividirla en instrucciones más breves."
 
         except httpx.ConnectError:
+            if self.history and self.history[-1] is user_entry:
+                self.history.pop()
             logger.error(f"No se pudo conectar con Ollama en {self.base_url}")
             err_msg = (
                 "No logro conectar con mi motor neuronal en Ollama. "
@@ -181,6 +198,8 @@ class AIEngine:
                 await on_chunk(err_msg)
             return err_msg
         except Exception as e:
+            if self.history and self.history[-1] is user_entry:
+                self.history.pop()
             logger.exception("Error inesperado en AIEngine")
             err_msg = f"Ha ocurrido un error interno al procesar la solicitud: {e}"
             if on_chunk is not None:
