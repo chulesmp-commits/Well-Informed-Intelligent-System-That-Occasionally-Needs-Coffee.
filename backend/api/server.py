@@ -76,6 +76,40 @@ class ConnectionManager:
 ws_manager = ConnectionManager()
 winston = WinstonCore(approval_callback=ws_manager.request_ui_approval)
 active_speak_task: asyncio.Task[Any] | None = None
+_tts_aborted = False
+
+
+def _install_audio_abort_guards() -> None:
+    """Impide que frases pendientes en hilos secundarios empiecen a sonar tras pulsar Callar."""
+    try:
+        import pygame
+        if not getattr(pygame.mixer.music, "_winston_guarded", False):
+            _orig_music_play = pygame.mixer.music.play
+
+            def _guarded_music_play(*args: Any, **kwargs: Any) -> Any:
+                if _tts_aborted:
+                    return None
+                return _orig_music_play(*args, **kwargs)
+
+            pygame.mixer.music.play = _guarded_music_play  # type: ignore[method-assign]
+            pygame.mixer.music._winston_guarded = True  # type: ignore[attr-defined]
+    except Exception:
+        pass
+
+    try:
+        import sounddevice as sd
+        if not getattr(sd, "_winston_guarded", False):
+            _orig_sd_play = sd.play
+
+            def _guarded_sd_play(*args: Any, **kwargs: Any) -> Any:
+                if _tts_aborted:
+                    return None
+                return _orig_sd_play(*args, **kwargs)
+
+            sd.play = _guarded_sd_play  # type: ignore[assignment]
+            sd._winston_guarded = True  # type: ignore[attr-defined]
+    except Exception:
+        pass
 
 
 def _force_stop_audio_devices() -> None:
@@ -84,11 +118,18 @@ def _force_stop_audio_devices() -> None:
         import pygame
         if pygame.mixer.get_init():
             pygame.mixer.music.stop()
+            pygame.mixer.stop()
     except Exception:
         pass
     try:
         import sounddevice as sd
         sd.stop()
+    except Exception:
+        pass
+    try:
+        import win32com.client
+        speaker = win32com.client.Dispatch("SAPI.SpVoice")
+        speaker.Speak("", 3)
     except Exception:
         pass
     try:
@@ -99,7 +140,13 @@ def _force_stop_audio_devices() -> None:
 
 async def stop_winston_speaking() -> None:
     """Interrumpe al instante la voz de Winston (Barge-in)."""
-    global active_speak_task
+    global active_speak_task, _tts_aborted
+    _tts_aborted = True
+    if hasattr(winston.voice, "stop"):
+        try:
+            winston.voice.stop()
+        except Exception:
+            pass
     if active_speak_task and not active_speak_task.done():
         active_speak_task.cancel()
         active_speak_task = None
@@ -110,10 +157,13 @@ async def stop_winston_speaking() -> None:
 
 async def speak_tracked(text: str) -> None:
     """Reproduce la voz rastreando la tarea para poder interrumpirla en cualquier momento."""
-    global active_speak_task
+    global active_speak_task, _tts_aborted
     await stop_winston_speaking()
     if not winston.voice.enabled or not text.strip():
         return
+
+    _tts_aborted = False
+    _install_audio_abort_guards()
 
     async def _run() -> None:
         try:

@@ -37,6 +37,9 @@ class VoiceManager:
         self._sync_listener_flags()
         logger.info(f"Wake Word ('Winston'): {'ACTIVADO' if self.wake_word_enabled else 'PAUSADO'}")
         return self.wake_word_enabled
+    
+    def stop(self) -> None:
+        self.speaker.stop()
 
     async def speak_if_enabled(self, text: str) -> None:
         if not self.enabled or self.game_mode:
