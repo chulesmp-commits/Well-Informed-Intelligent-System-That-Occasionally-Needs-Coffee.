@@ -16,7 +16,7 @@ BASE_DIR = BUNDLE_DIR
 class Settings(BaseSettings):
     winston_name: str = "Winston"
     app_version: str = APP_VERSION
-    github_repo: str = "chulesmp-commits/Well-Informed-Intelligent-System-That-Occasionally-Needs-Coffee"
+    github_repo: str = "chulesmp-commits/Well-Informed-Intelligent-System-That-Occasionally-Needs-Coffee."
     ollama_base_url: str = "http://127.0.0.1:11434"
     default_ai_model: str = "qwen3.5:9b"
     voice_enabled: bool = True
