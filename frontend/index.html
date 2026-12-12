@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>W.I.N.S.T.O.N. — Core HUD</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0d1424;
+      --panel-border: #1e2d4a;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --danger: #f43f5e;
+      --success: #10b981;
+      --amber: #f59e0b;
+      --purple: #a855f7;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 20% 20%, #0f1b33 0%, var(--bg) 70%);
+      color: var(--text);
+      height: 100vh;
+      display: grid;
+      grid-template-columns: 315px 1fr 300px;
+      overflow: hidden;
+    }
+
+    .sidebar-left {
+      border-right: 1px solid var(--panel-border);
+      background: rgba(13, 20, 36, 0.75);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .brand {
+      text-align: center;
+      letter-spacing: 3px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--accent);
+    }
+    .brand small {
+      display: block;
+      font-size: 0.68rem;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .core-wrapper {
+      position: relative;
+      width: 145px;
+      height: 145px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-outer {
+      position: absolute;
+      width: 142px;
+      height: 142px;
+      border-radius: 50%;
+      border: 2px dashed var(--accent);
+      opacity: 0.6;
+      animation: spin 18s linear infinite;
+    }
+
+    .ring-inner {
+      position: absolute;
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      border: 3px solid var(--accent);
+      border-top-color: transparent;
+      border-bottom-color: transparent;
+      animation: spin-rev 8s linear infinite;
+    }
+
+    .core-orb {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #bae6fd 0%, var(--accent) 55%, #0284c7 100%);
+      box-shadow: 0 0 30px var(--accent-glow), inset 0 0 15px #fff;
+      transition: all 0.3s ease;
+    }
+
+    body[data-state="thinking"] .core-orb,
+    body[data-state="agent_working"] .core-orb {
+      background: radial-gradient(circle, #fde68a 0%, var(--amber) 60%, #b45309 100%);
+      box-shadow: 0 0 35px rgba(245, 158, 11, 0.55);
+      transform: scale(1.08);
+    }
+    body[data-state="listening"] .core-orb {
+      background: radial-gradient(circle, #a7f3d0 0%, var(--success) 60%, #047857 100%);
+      box-shadow: 0 0 40px rgba(16, 185, 129, 0.65);
+      transform: scale(1.14);
+    }
+    body[data-state="speaking"] .core-orb {
+      background: radial-gradient(circle, #e9d5ff 0%, var(--purple) 60%, #6b21a8 100%);
+      box-shadow: 0 0 40px rgba(168, 85, 247, 0.65);
+    }
+    body[data-state="game_mode"] .core-orb {
+      background: radial-gradient(circle, #cbd5e1 0%, #475569 60%, #1e293b 100%);
+      box-shadow: none;
+    }
+
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+    @keyframes spin-rev { 100% { transform: rotate(-360deg); } }
+
+    .status-badge {
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 1px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid var(--panel-border);
+      color: var(--accent);
+    }
+
+    .voice-controls {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .overlay-selector {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .overlay-selector select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.82rem;
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--panel-border);
+      background: #131d33;
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    button:hover { border-color: var(--accent); background: #182642; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    button.active {
+      background: rgba(56, 189, 248, 0.18);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    button.game-active {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+
+    .agent-feed {
+      width: 100%;
+      flex: 1;
+      min-height: 90px;
+      background: rgba(7, 11, 20, 0.65);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 10px;
+      overflow-y: auto;
+      font-size: 0.78rem;
+    }
+    .agent-feed h4 {
+      color: var(--muted);
+      font-size: 0.7rem;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+    .agent-step-item {
+      padding: 5px 8px;
+      border-left: 2px solid var(--amber);
+      margin-bottom: 5px;
+      background: rgba(245, 158, 11, 0.08);
+      border-radius: 0 6px 6px 0;
+    }
+
+    .main-chat {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    .chat-header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--panel-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .update-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 20px;
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.18), rgba(56, 189, 248, 0.18));
+      border-bottom: 1px solid var(--success);
+      font-size: 0.84rem;
+    }
+    .update-banner.visible { display: flex; }
+    .update-info strong { color: #6ee7b7; }
+    .update-info span { display: block; font-size: 0.76rem; color: var(--text); opacity: 0.9; margin-top: 2px; }
+    .btn-update {
+      background: var(--success);
+      color: #042f2e;
+      border: none;
+      white-space: nowrap;
+      padding: 8px 14px;
+    }
+    .btn-update:hover { background: #34d399; }
+
+    .messages {
+      flex: 1;
+      padding: 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .msg {
+      max-width: 78%;
+      padding: 12px 16px;
+      border-radius: 14px;
+      line-height: 1.5;
+      font-size: 0.94rem;
+      white-space: pre-wrap;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, #0284c7, #0369a1);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg.winston {
+      align-self: flex-start;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-bottom-left-radius: 4px;
+    }
+
+    .quick-chips {
+      padding: 0 24px 10px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      font-size: 0.78rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid var(--panel-border);
+      color: var(--accent);
+    }
+
+    .input-bar {
+      padding: 16px 24px;
+      border-top: 1px solid var(--panel-border);
+      display: flex;
+      gap: 10px;
+      background: rgba(13, 20, 36, 0.85);
+    }
+    .input-bar input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 12px 16px;
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+    .input-bar input:focus { border-color: var(--accent); }
+
+    .sidebar-right {
+      border-left: 1px solid var(--panel-border);
+      background: rgba(13, 20, 36, 0.75);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow: hidden;
+    }
+    .sidebar-right h3 {
+      font-size: 0.85rem;
+      letter-spacing: 1px;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+    .mem-add { display: flex; gap: 6px; }
+    .mem-add input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--text);
+      font-size: 0.82rem;
+    }
+    .mem-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .mem-card {
+      background: rgba(7, 11, 20, 0.7);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 0.82rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .mem-tag {
+      display: inline-block;
+      font-size: 0.68rem;
+      color: var(--accent);
+      margin-bottom: 3px;
+    }
+    .mem-del {
+      padding: 2px 7px;
+      font-size: 0.75rem;
+      color: var(--danger);
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(3, 7, 18, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #0f172a;
+      border: 2px solid var(--danger);
+      box-shadow: 0 0 40px rgba(244, 63, 94, 0.35);
+      border-radius: 16px;
+      padding: 24px;
+      max-width: 440px;
+      width: 90%;
+    }
+    .modal-box h2 { color: var(--danger); font-size: 1.05rem; margin-bottom: 10px; }
+    .modal-box pre {
+      background: #070b14;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      margin: 12px 0 18px;
+      overflow-x: auto;
+    }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+    .btn-approve { background: var(--success); color: #042f2e; border: none; }
+    .btn-deny { background: var(--danger); color: #fff; border: none; }
+  </style>
+</head>
+<body data-state="idle">
+
+  <aside class="sidebar-left">
+    <div class="brand">
+      W.I.N.S.T.O.N.
+      <small id="modelLabel">SISTEMA LOCAL</small>
+    </div>
+
+    <div class="core-wrapper">
+      <div class="ring-outer"></div>
+      <div class="ring-inner"></div>
+      <div class="core-orb"></div>
+    </div>
+
+    <div class="status-badge" id="statusBadge">EN ESPERA</div>
+
+    <div class="voice-controls">
+      <button id="micBtn" onclick="triggerListen()">Hablar ahora</button>
+      <button id="voiceToggleBtn" onclick="toggleVoice()">Voz Winston: OFF</button>
+      <button id="wakeToggleBtn" onclick="toggleWakeWord()">Escucha "Winston": ON</button>
+      <button id="gameModeBtn" onclick="toggleGameMode()">Modo Juego (GPU): OFF</button>
+    </div>
+
+    <div class="overlay-selector">
+      <label for="overlaySelect">Indicador visual en pantalla:</label>
+      <select id="overlaySelect" onchange="changeOverlayMode(this.value)">
+        <option value="both">Reborde + Esfera</option>
+        <option value="border">Solo Reborde de pantalla</option>
+        <option value="orb">Solo Esfera flotante</option>
+        <option value="none">Desactivado</option>
+      </select>
+    </div>
+
+    <div class="agent-feed">
+      <h4>Actividad del Agente</h4>
+      <div id="agentLog">Sin tareas autónomas en curso.</div>
+    </div>
+  </aside>
+
+  <main class="main-chat">
+    <header class="chat-header">
+      <span id="headerTitle">CONSOLA DE MANDO DIRECTO</span>
+      <span id="connStatus">Conectando...</span>
+    </header>
+
+    <div class="update-banner" id="updateBanner">
+      <div class="update-info">
+        <strong id="updateTitle">Nueva actualización disponible</strong>
+        <span id="updateNotes">Hay una nueva versión lista en GitHub.</span>
+      </div>
+      <button class="btn-update" id="updateBtn" onclick="startUpdate()">Actualizar ahora</button>
+    </div>
+
+    <section class="messages" id="messages"></section>
+
+    <div class="quick-chips">
+      <button class="chip" onclick="sendQuick('¿Cómo está de recursos mi ordenador?')">Estado del PC</button>
+      <button class="chip" onclick="sendQuick('¿Qué archivos tengo en el escritorio?')">Listar Escritorio</button>
+      <button class="chip" onclick="sendQuick('Activa el modo juego')">Liberar GPU</button>
+    </div>
+
+    <form class="input-bar" onsubmit="handleSend(event)">
+      <input id="chatInput" type="text" placeholder="Escribe o di 'Winston' en voz alta..." autocomplete="off" />
+      <button type="submit" class="active">Enviar</button>
+    </form>
+  </main>
+
+  <aside class="sidebar-right">
+    <h3>Memoria Persistente</h3>
+    <div class="mem-add">
+      <input id="memInput" type="text" placeholder="Añadir recuerdo..." />
+      <button onclick="addMemory()">+</button>
+    </div>
+    <div class="mem-list" id="memList"></div>
+  </aside>
+
+  <div class="modal-backdrop" id="approvalModal">
+    <div class="modal-box">
+      <h2>AUTONOMÍA SUPERVISADA — AUTORIZACIÓN REQUERIDA</h2>
+      <p id="approvalDesc">Winston solicita permiso para ejecutar una acción sensible:</p>
+      <pre id="approvalDetails"></pre>
+      <div class="modal-actions">
+        <button class="btn-deny" onclick="respondApproval(false)">Denegar</button>
+        <button class="btn-approve" onclick="respondApproval(true)">Autorizar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STATE_LABELS = {
+      idle: "EN ESPERA",
+      thinking: "PROCESANDO...",
+      agent_working: "AGENTE EN ACCIÓN",
+      listening: "ESCUCHANDO MICRO...",
+      speaking: "HABLANDO...",
+      game_mode: "MODO JUEGO (VRAM LIBRE)",
+    };
+
+    let ws;
+    let currentApprovalId = null;
+
+    function connectWS() {
+      ws = new WebSocket(`ws://${location.host}/ws?client=hud`);
+      ws.onopen = () => {
+        document.getElementById("connStatus").textContent = "Núcleo en línea";
+      };
+      ws.onclose = () => {
+        document.getElementById("connStatus").textContent = "Reconectando...";
+        setTimeout(connectWS, 2000);
+      };
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+
+        if (msg.type === "init") {
+          document.getElementById("modelLabel").textContent = `MODELO: ${msg.model}`;
+          if (msg.version) {
+            document.getElementById("headerTitle").textContent = `CONSOLA DE MANDO DIRECTO • v${msg.version}`;
+          }
+          updateVoiceBtn(msg.voice_enabled);
+          updateWakeBtn(msg.wake_word_enabled);
+          updateGameBtn(msg.game_mode);
+          document.getElementById("overlaySelect").value = msg.overlay_mode || "both";
+          renderMemories(msg.memories || []);
+          if (msg.update_available) {
+            showUpdateBanner(msg.update_available);
+          }
+          addMessage("winston", "Sistemas residentes en línea. Di 'Winston' cuando me necesites.");
+        } else if (msg.type === "update_available") {
+          showUpdateBanner(msg.update);
+        } else if (msg.type === "update_progress") {
+          const btn = document.getElementById("updateBtn");
+          document.getElementById("updateNotes").textContent = msg.status;
+          if (msg.progress < 0) {
+            btn.disabled = false;
+            btn.textContent = "Reintentar";
+          } else {
+            btn.disabled = true;
+            btn.textContent = msg.progress >= 95 ? "Reiniciando..." : `${msg.progress}%`;
+          }
+        } else if (msg.type === "state") {
+          document.body.dataset.state = msg.state;
+          document.getElementById("statusBadge").textContent = STATE_LABELS[msg.state] || msg.state.toUpperCase();
+        } else if (msg.type === "reply") {
+          addMessage("winston", msg.text);
+        } else if (msg.type === "user_spoken") {
+          addMessage("user", `🎤 ${msg.text}`);
+        } else if (msg.type === "voice_empty") {
+          addMessage("winston", "(No detecté voz clara en el micrófono)");
+        } else if (msg.type === "voice_status") {
+          updateVoiceBtn(msg.enabled);
+        } else if (msg.type === "wake_word_status") {
+          updateWakeBtn(msg.enabled);
+        } else if (msg.type === "game_mode") {
+          updateGameBtn(msg.enabled);
+        } else if (msg.type === "memories") {
+          renderMemories(msg.items || []);
+        } else if (msg.type === "agent_plan") {
+          const log = document.getElementById("agentLog");
+          log.innerHTML = msg.plan.map(p => `<div class="agent-step-item"><b>${p.step}.</b> ${p.action}</div>`).join("");
+        } else if (msg.type === "agent_step") {
+          const log = document.getElementById("agentLog");
+          log.innerHTML += `<div class="agent-step-item">Ejecutando paso ${msg.step}/${msg.total}...</div>`;
+        } else if (msg.type === "approval_request") {
+          currentApprovalId = msg.id;
+          document.getElementById("approvalDesc").textContent = `Winston solicita permiso para: ${msg.tool}`;
+          document.getElementById("approvalDetails").textContent = JSON.stringify(msg.arguments, null, 2);
+          document.getElementById("approvalModal").classList.add("open");
+        }
+      };
+    }
+
+    function showUpdateBanner(info) {
+      if (!info) return;
+      document.getElementById("updateTitle").textContent =
+        `Nueva actualización disponible: v${info.latest_version} (actual: v${info.current_version})`;
+      document.getElementById("updateNotes").textContent = info.notes || "Lista para instalar.";
+      document.getElementById("updateBanner").classList.add("visible");
+    }
+
+    function startUpdate() {
+      if (!ws) return;
+      const btn = document.getElementById("updateBtn");
+      btn.disabled = true;
+      btn.textContent = "Iniciando...";
+      ws.send(JSON.stringify({ type: "start_update" }));
+    }
+
+    function addMessage(sender, text) {
+      const box = document.getElementById("messages");
+      const div = document.createElement("div");
+      div.className = `msg ${sender}`;
+      div.textContent = text;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function handleSend(e) {
+      e.preventDefault();
+      const input = document.getElementById("chatInput");
+      const text = input.value.trim();
+      if (!text || !ws) return;
+      addMessage("user", text);
+      ws.send(JSON.stringify({ type: "chat", text }));
+      input.value = "";
+    }
+
+    function sendQuick(text) {
+      addMessage("user", text);
+      ws.send(JSON.stringify({ type: "chat", text }));
+    }
+
+    function triggerListen() { if (ws) ws.send(JSON.stringify({ type: "listen" })); }
+    function toggleVoice() { if (ws) ws.send(JSON.stringify({ type: "toggle_voice" })); }
+    function toggleWakeWord() { if (ws) ws.send(JSON.stringify({ type: "toggle_wake_word" })); }
+    function toggleGameMode() { if (ws) ws.send(JSON.stringify({ type: "toggle_game_mode" })); }
+    function changeOverlayMode(mode) { if (ws) ws.send(JSON.stringify({ type: "set_overlay_mode", mode })); }
+
+    function updateVoiceBtn(enabled) {
+      const btn = document.getElementById("voiceToggleBtn");
+      btn.textContent = enabled ? "Voz Winston: ON" : "Voz Winston: OFF";
+      btn.classList.toggle("active", enabled);
+    }
+
+    function updateWakeBtn(enabled) {
+      const btn = document.getElementById("wakeToggleBtn");
+      btn.textContent = enabled ? 'Escucha "Winston": ON' : 'Escucha "Winston": OFF';
+      btn.classList.toggle("active", enabled);
+    }
+
+    function updateGameBtn(enabled) {
+      const btn = document.getElementById("gameModeBtn");
+      btn.textContent = enabled ? "Modo Juego (GPU): ACTIVO" : "Modo Juego (GPU): OFF";
+      btn.classList.toggle("game-active", enabled);
+    }
+
+    function renderMemories(items) {
+      const list = document.getElementById("memList");
+      if (!items.length) {
+        list.innerHTML = `<div style="color:var(--muted);font-size:0.8rem;">Sin recuerdos guardados.</div>`;
+        return;
+      }
+      list.innerHTML = items.map(m => `
+        <div class="mem-card">
+          <div>
+            <span class="mem-tag">${m.is_temporary ? "TEMPORAL" : "PERMANENTE"} • ${m.category}</span>
+            <div>${m.content}</div>
+          </div>
+          <button class="mem-del" onclick="deleteMemory(${m.id})">✕</button>
+        </div>
+      `).join("");
+    }
+
+    function addMemory() {
+      const input = document.getElementById("memInput");
+      const content = input.value.trim();
+      if (!content || !ws) return;
+      ws.send(JSON.stringify({ type: "add_memory", content }));
+      input.value = "";
+    }
+
+    function deleteMemory(id) {
+      if (ws) ws.send(JSON.stringify({ type: "delete_memory", id }));
+    }
+
+    function respondApproval(approved) {
+      document.getElementById("approvalModal").classList.remove("open");
+      if (ws && currentApprovalId) {
+        ws.send(JSON.stringify({ type: "approval_response", id: currentApprovalId, approved }));
+        currentApprovalId = null;
+      }
+    }
+
+    connectWS();
+  </script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>WINSTON_OVERLAY</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      background: transparent;
+      overflow: hidden;
+      pointer-events: none;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+    }
+
+    :root {
+      --glow-color: 56, 189, 248; /* Cian por defecto */
+      --level: 0;
+      --active-opacity: 0;
+    }
+
+    body[data-state="listening"] {
+      --glow-color: 16, 185, 129; /* Verde esmeralda al escucharte */
+      --active-opacity: 1;
+    }
+    body[data-state="speaking"] {
+      --glow-color: 56, 189, 248; /* Cian eléctrico al hablar Winston */
+      --active-opacity: 1;
+    }
+    body[data-state="thinking"],
+    body[data-state="agent_working"] {
+      --glow-color: 245, 158, 11; /* Ámbar al procesar */
+      --active-opacity: 0.85;
+    }
+
+    /* 1. REBORDE LUMINOSO EN TODA LA PANTALLA */
+    .screen-border {
+      position: fixed;
+      inset: 0;
+      opacity: var(--active-opacity);
+      transition: opacity 0.35s ease, box-shadow 0.07s linear;
+      box-shadow:
+        inset 0 0 calc(26px + var(--level) * 65px) calc(4px + var(--level) * 14px) rgba(var(--glow-color), calc(0.45 + var(--level) * 0.45)),
+        inset 0 0 6px 2px rgba(var(--glow-color), 0.9);
+      border-radius: 10px;
+    }
+
+    /* 2. ESFERA HOLOGRÁFICA FLOTANTE INFERIOR */
+    .orb-container {
+      position: fixed;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%) scale(calc(0.85 + var(--active-opacity) * 0.15));
+      opacity: var(--active-opacity);
+      transition: opacity 0.35s ease, transform 0.3s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .orb-stage {
+      position: relative;
+      width: 116px;
+      height: 116px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .orb-wave {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      border: 2px solid rgba(var(--glow-color), 0.75);
+      transform: scale(calc(0.75 + var(--level) * 0.55));
+      opacity: calc(0.3 + var(--level) * 0.7);
+      transition: transform 0.06s linear, opacity 0.06s linear;
+    }
+
+    .orb-ring {
+      position: absolute;
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      border: 2px dashed rgba(var(--glow-color), 0.85);
+      animation: spin 10s linear infinite;
+    }
+
+    .orb-core {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #ffffff 0%, rgba(var(--glow-color), 1) 60%, rgba(var(--glow-color), 0.4) 100%);
+      box-shadow: 0 0 calc(20px + var(--level) * 40px) rgba(var(--glow-color), 0.95);
+      transform: scale(calc(0.92 + var(--level) * 0.35));
+      transition: transform 0.06s linear, box-shadow 0.06s linear;
+    }
+
+    .orb-label {
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(7, 11, 20, 0.78);
+      border: 1px solid rgba(var(--glow-color), 0.5);
+      color: #f8fafc;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+    }
+
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    /* Control de modos visuales */
+    body[data-mode="border"] .orb-container { display: none; }
+    body[data-mode="orb"] .screen-border { display: none; }
+    body[data-mode="none"] .screen-border,
+    body[data-mode="none"] .orb-container { display: none; }
+  </style>
+</head>
+<body data-state="idle" data-mode="both">
+
+  <div class="screen-border"></div>
+
+  <div class="orb-container">
+    <div class="orb-stage">
+      <div class="orb-wave"></div>
+      <div class="orb-ring"></div>
+      <div class="orb-core"></div>
+    </div>
+    <div class="orb-label" id="stateText">WINSTON</div>
+  </div>
+
+  <script>
+    const LABELS = {
+      listening: "ESCUCHANDO...",
+      speaking: "WINSTON",
+      thinking: "PROCESANDO...",
+      agent_working: "EJECUTANDO...",
+    };
+
+    function connectOverlayWS() {
+      const ws = new WebSocket(`ws://${location.host}/ws?client=overlay`);
+      ws.onclose = () => setTimeout(connectOverlayWS, 1500);
+      ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.type === "state") {
+          document.body.dataset.state = msg.state;
+          document.getElementById("stateText").textContent = LABELS[msg.state] || "WINSTON";
+          if (msg.state === "idle" || msg.state === "game_mode") {
+            document.documentElement.style.setProperty("--level", "0");
+          }
+        } else if (msg.type === "audio_level") {
+          document.documentElement.style.setProperty("--level", String(msg.level || 0));
+        } else if (msg.type === "overlay_mode") {
+          document.body.dataset.mode = msg.mode;
+        }
+      };
+    }
+
+    connectOverlayWS();
+  </script>
+</body>
+</html>
