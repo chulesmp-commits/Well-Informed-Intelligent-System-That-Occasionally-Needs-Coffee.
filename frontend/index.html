@@ -136,6 +136,22 @@
       gap: 8px;
     }
 
+    .voice-row {
+      display: flex;
+      gap: 6px;
+    }
+    .voice-row button { flex: 1; }
+
+    #stopSpeakBtn {
+      display: none;
+      background: rgba(244, 63, 94, 0.2);
+      border-color: var(--danger);
+      color: #fda4af;
+    }
+    body[data-state="speaking"] #stopSpeakBtn {
+      display: inline-block;
+    }
+
     .overlay-selector {
       width: 100%;
       display: flex;
@@ -204,10 +220,30 @@
     }
 
     .main-chat {
+      position: relative;
       display: flex;
       flex-direction: column;
       height: 100vh;
     }
+
+    .drop-overlay {
+      position: absolute;
+      inset: 12px;
+      background: rgba(7, 11, 20, 0.9);
+      border: 2px dashed var(--accent);
+      border-radius: 16px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 40;
+      color: var(--accent);
+      font-size: 1.05rem;
+      font-weight: 600;
+      pointer-events: none;
+    }
+    .main-chat.drag-over .drop-overlay { display: flex; }
 
     .chat-header {
       padding: 16px 24px;
@@ -270,6 +306,13 @@
       border: 1px solid var(--panel-border);
       border-bottom-left-radius: 4px;
     }
+    .msg.winston.streaming::after {
+      content: "▍";
+      color: var(--accent);
+      margin-left: 3px;
+      animation: blink 0.8s infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
 
     .quick-chips {
       padding: 0 24px 10px;
@@ -286,6 +329,27 @@
       color: var(--accent);
     }
 
+    .attachment-preview {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      margin: 0 24px 8px;
+      padding: 8px 14px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      font-size: 0.82rem;
+      color: #bae6fd;
+    }
+    .attachment-preview.visible { display: flex; }
+    .attachment-preview button {
+      padding: 2px 8px;
+      font-size: 0.75rem;
+      background: transparent;
+      border: none;
+      color: var(--danger);
+    }
+
     .input-bar {
       padding: 16px 24px;
       border-top: 1px solid var(--panel-border);
@@ -293,7 +357,7 @@
       gap: 10px;
       background: rgba(13, 20, 36, 0.85);
     }
-    .input-bar input {
+    .input-bar input[type="text"] {
       flex: 1;
       background: var(--bg);
       border: 1px solid var(--panel-border);
@@ -303,7 +367,7 @@
       font-size: 0.95rem;
       outline: none;
     }
-    .input-bar input:focus { border-color: var(--accent); }
+    .input-bar input[type="text"]:focus { border-color: var(--accent); }
 
     .sidebar-right {
       border-left: 1px solid var(--panel-border);
@@ -412,7 +476,10 @@
     <div class="status-badge" id="statusBadge">EN ESPERA</div>
 
     <div class="voice-controls">
-      <button id="micBtn" onclick="triggerListen()">Hablar ahora</button>
+      <div class="voice-row">
+        <button id="micBtn" onclick="triggerListen()">Hablar ahora</button>
+        <button id="stopSpeakBtn" onclick="stopSpeaking()" title="Interrumpir voz (Esc)">Callar</button>
+      </div>
       <button id="voiceToggleBtn" onclick="toggleVoice()">Voz Winston: OFF</button>
       <button id="wakeToggleBtn" onclick="toggleWakeWord()">Escucha "Winston": ON</button>
       <button id="gameModeBtn" onclick="toggleGameMode()">Modo Juego (GPU): OFF</button>
@@ -434,9 +501,14 @@
     </div>
   </aside>
 
-  <main class="main-chat">
+  <main class="main-chat" id="mainChat">
+    <div class="drop-overlay">
+      <span>Suelta aquí un archivo, código o captura de pantalla</span>
+      <small style="color:var(--muted);font-weight:400;">Winston leerá su contenido automáticamente</small>
+    </div>
+
     <header class="chat-header">
-      <span id="headerTitle">CONSOLA DE MANDO DIRECTO</span>
+      <span id="headerTitle">CONSOLA DE MANDO DIRECTO • Alt+W</span>
       <span id="connStatus">Conectando...</span>
     </header>
 
@@ -452,12 +524,19 @@
 
     <div class="quick-chips">
       <button class="chip" onclick="sendQuick('¿Cómo está de recursos mi ordenador?')">Estado del PC</button>
-      <button class="chip" onclick="sendQuick('¿Qué archivos tengo en el escritorio?')">Listar Escritorio</button>
-      <button class="chip" onclick="sendQuick('Activa el modo juego')">Liberar GPU</button>
+      <button class="chip" onclick="sendQuick('Resume lo que acabo de copiar en el portapapeles')">Leer portapapeles</button>
+      <button class="chip" onclick="sendQuick('Activa el modo juego')">Liberar RTX 5060</button>
+    </div>
+
+    <div class="attachment-preview" id="attachmentPreview">
+      <span id="attachmentName">Archivo adjunto</span>
+      <button type="button" onclick="clearAttachment()">✕ Quitar</button>
     </div>
 
     <form class="input-bar" onsubmit="handleSend(event)">
-      <input id="chatInput" type="text" placeholder="Escribe o di 'Winston' en voz alta..." autocomplete="off" />
+      <input type="file" id="filePicker" style="display:none" onchange="handleFileSelect(event)" />
+      <button type="button" onclick="document.getElementById('filePicker').click()" title="Adjuntar archivo o captura">📎</button>
+      <input id="chatInput" type="text" placeholder="Escribe, arrastra un archivo o di 'Winston'..." autocomplete="off" />
       <button type="submit" class="active">Enviar</button>
     </form>
   </main>
@@ -495,6 +574,8 @@
 
     let ws;
     let currentApprovalId = null;
+    let pendingAttachment = null;
+    const streamBubbles = {};
 
     function connectWS() {
       ws = new WebSocket(`ws://${location.host}/ws?client=hud`);
@@ -511,7 +592,7 @@
         if (msg.type === "init") {
           document.getElementById("modelLabel").textContent = `MODELO: ${msg.model}`;
           if (msg.version) {
-            document.getElementById("headerTitle").textContent = `CONSOLA DE MANDO DIRECTO • v${msg.version}`;
+            document.getElementById("headerTitle").textContent = `CONSOLA DE MANDO • v${msg.version} • Alt+W`;
           }
           updateVoiceBtn(msg.voice_enabled);
           updateWakeBtn(msg.wake_word_enabled);
@@ -521,7 +602,7 @@
           if (msg.update_available) {
             showUpdateBanner(msg.update_available);
           }
-          addMessage("winston", "Sistemas residentes en línea. Di 'Winston' cuando me necesites.");
+          addMessage("winston", "Sistemas residentes en línea, Jesús. Di 'Winston' cuando me necesites.");
         } else if (msg.type === "update_available") {
           showUpdateBanner(msg.update);
         } else if (msg.type === "update_progress") {
@@ -537,6 +618,30 @@
         } else if (msg.type === "state") {
           document.body.dataset.state = msg.state;
           document.getElementById("statusBadge").textContent = STATE_LABELS[msg.state] || msg.state.toUpperCase();
+        } else if (msg.type === "reply_start") {
+          const box = document.getElementById("messages");
+          const div = document.createElement("div");
+          div.className = "msg winston streaming";
+          div.textContent = "";
+          box.appendChild(div);
+          streamBubbles[msg.id] = div;
+          box.scrollTop = box.scrollHeight;
+        } else if (msg.type === "reply_chunk") {
+          const div = streamBubbles[msg.id];
+          if (div) {
+            div.textContent += msg.chunk;
+            const box = document.getElementById("messages");
+            box.scrollTop = box.scrollHeight;
+          }
+        } else if (msg.type === "reply_end") {
+          const div = streamBubbles[msg.id];
+          if (div) {
+            div.classList.remove("streaming");
+            div.textContent = msg.text;
+            delete streamBubbles[msg.id];
+          } else {
+            addMessage("winston", msg.text);
+          }
         } else if (msg.type === "reply") {
           addMessage("winston", msg.text);
         } else if (msg.type === "user_spoken") {
@@ -564,6 +669,67 @@
           document.getElementById("approvalModal").classList.add("open");
         }
       };
+    }
+
+    function stopSpeaking() {
+      if (ws) ws.send(JSON.stringify({ type: "stop_speaking" }));
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && document.body.dataset.state === "speaking") {
+        stopSpeaking();
+      }
+    });
+
+    // Drag & Drop y selector de archivos
+    const mainChat = document.getElementById("mainChat");
+    mainChat.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      mainChat.classList.add("drag-over");
+    });
+    mainChat.addEventListener("dragleave", (e) => {
+      if (!mainChat.contains(e.relatedTarget)) {
+        mainChat.classList.remove("drag-over");
+      }
+    });
+    mainChat.addEventListener("drop", (e) => {
+      e.preventDefault();
+      mainChat.classList.remove("drag-over");
+      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        loadAttachmentFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    function handleFileSelect(e) {
+      if (e.target.files && e.target.files.length > 0) {
+        loadAttachmentFile(e.target.files[0]);
+      }
+    }
+
+    function loadAttachmentFile(file) {
+      if (file.size > 8 * 1024 * 1024) {
+        addMessage("winston", "⚠️ El archivo supera el límite de 8 MB.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingAttachment = {
+          name: file.name,
+          mime: file.type,
+          data_base64: reader.result,
+        };
+        const kb = Math.max(1, Math.round(file.size / 1024));
+        document.getElementById("attachmentName").textContent = `📎 ${file.name} (${kb} KB)`;
+        document.getElementById("attachmentPreview").classList.add("visible");
+        document.getElementById("chatInput").focus();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearAttachment() {
+      pendingAttachment = null;
+      document.getElementById("filePicker").value = "";
+      document.getElementById("attachmentPreview").classList.remove("visible");
     }
 
     function showUpdateBanner(info) {
@@ -595,10 +761,20 @@
       e.preventDefault();
       const input = document.getElementById("chatInput");
       const text = input.value.trim();
-      if (!text || !ws) return;
-      addMessage("user", text);
-      ws.send(JSON.stringify({ type: "chat", text }));
+      if ((!text && !pendingAttachment) || !ws) return;
+
+      const label = pendingAttachment
+        ? `${text ? text + "\n" : ""}[📎 ${pendingAttachment.name}]`
+        : text;
+      addMessage("user", label);
+
+      ws.send(JSON.stringify({
+        type: "chat",
+        text,
+        attachment: pendingAttachment,
+      }));
       input.value = "";
+      clearAttachment();
     }
 
     function sendQuick(text) {
