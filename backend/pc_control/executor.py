@@ -9,6 +9,7 @@ from loguru import logger
 from backend.web_automation.tools_ext import execute_web_tool
 from backend.pc_control.desktop_input import execute_desktop_input_tool
 from backend.pc_control.screen_vision import execute_screen_vision_tool
+from backend.pc_control.media_timers import execute_media_timers_tool
 
 ApprovalCallback = Callable[[str, dict[str, Any]], Awaitable[bool]]
 
@@ -84,6 +85,11 @@ class PCController:
     async def execute_tool(self, tool_name: str, arguments: dict[str, Any]) -> str:
         """Enruta y ejecuta herramientas web (Fase 9) o herramientas locales de Windows."""
         try:
+
+            
+            media_timer_res = await execute_media_timers_tool(tool_name, arguments)
+            if media_timer_res is not None:
+                return media_timer_res
 
             web_result = await execute_web_tool(tool_name, arguments, self.approval_callback)
             if web_result is not None:

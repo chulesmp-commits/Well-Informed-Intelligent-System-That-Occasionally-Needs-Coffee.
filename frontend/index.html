@@ -188,6 +188,41 @@
       color: var(--amber);
     }
 
+    .timers-box {
+   width: 100%;
+   background: rgba(7, 11, 20, 0.65);
+   border: 1px solid var(--panel-border);
+   border-radius: 12px;
+   padding: 10px;
+   font-size: 0.78rem;
+   display: none;
+ }
+ .timers-box.visible { display: block; }
+ .timers-box h4 {
+   color: var(--accent);
+   font-size: 0.7rem;
+   letter-spacing: 1px;
+   margin-bottom: 6px;
+   text-transform: uppercase;
+ }
+ .timer-item {
+   display: flex;
+   justify-content: space-between;
+   align-items: center;
+   padding: 5px 8px;
+   margin-bottom: 5px;
+   background: rgba(56, 189, 248, 0.08);
+   border-left: 2px solid var(--accent);
+   border-radius: 0 6px 6px 0;
+ }
+ .timer-item button {
+   padding: 1px 6px;
+   font-size: 0.72rem;
+   background: transparent;
+   border: none;
+   color: var(--danger);
+ }
+
     .agent-feed {
       width: 100%;
       flex: 1;
@@ -565,6 +600,11 @@
       </select>
     </div>
 
+    <div class="timers-box" id="timersBox">
+      <h4>⏱️ Temporizadores</h4>
+      <div id="timersList"></div>
+    </div>
+
     <div class="agent-feed">
       <h4>Actividad del Agente</h4>
       <div id="agentLog">Sin tareas autónomas en curso.</div>
@@ -709,7 +749,7 @@
       tts_voice: "en-US-BrianMultilingualNeural",
       autostart_windows: false,
     };
-    const streamBubbles = {};
+    const streamBubbles = {}; let activeTimers = [];
 
     function connectWS() {
       ws = new WebSocket(`ws://${location.host}/ws?client=hud`);
@@ -723,7 +763,12 @@
       ws.onmessage = (event) => {
         const msg = JSON.parse(event.data);
 
-        if (msg.type === "init") {
+        if (msg.type === "timers_updated") {
+          renderTimers(msg.timers || []);
+        } else if (msg.type === "timer_finished") {
+          renderTimers(activeTimers.filter(t => t.id !== msg.timer.id));
+        } else if (msg.type === "init") {
+          renderTimers(msg.timers || []);
           currentSettings = {
             user_name: msg.user_name || "Usuario",
             model: msg.model || "qwen3.5:9b",
@@ -1084,6 +1129,45 @@
         currentApprovalId = null;
       }
     }
+
+function formatTimerSeconds(totalSec) {
+      const s = Math.max(0, Math.floor(totalSec));
+      const hrs = Math.floor(s / 3600);
+      const mins = Math.floor((s % 3600) / 60);
+      const secs = s % 60;
+      if (hrs > 0) return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    function renderTimers(items) {
+      activeTimers = items || [];
+      const box = document.getElementById("timersBox");
+      const list = document.getElementById("timersList");
+      if (!activeTimers.length) {
+        box.classList.remove("visible");
+        list.innerHTML = "";
+        return;
+      }
+      box.classList.add("visible");
+      const now = Date.now() / 1000;
+      list.innerHTML = activeTimers.map(t => {
+        const rem = Math.max(0, Math.round(t.end_ts - now));
+        return `
+          <div class="timer-item">
+            <span><b>${t.label}</b> • ${formatTimerSeconds(rem)}</span>
+            <button type="button" onclick="cancelTimer('${t.id}')" title="Cancelar">✕</button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function cancelTimer(id) {
+      if (ws) ws.send(JSON.stringify({ type: "cancel_timer", id }));
+    }
+
+    setInterval(() => {
+      if (activeTimers.length > 0) renderTimers(activeTimers);
+    }, 1000);
 
     connectWS();
   </script>

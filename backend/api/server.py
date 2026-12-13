@@ -11,6 +11,7 @@ from backend.core.orchestrator import WinstonCore
 from backend.core.updater import updater
 from backend.core.user_settings import user_settings
 from backend.pc_control.clipboard_files import process_uploaded_attachment
+from backend.pc_control.media_timers import timer_manager
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 
@@ -232,9 +233,27 @@ async def _check_ollama_background() -> None:
     status = await user_settings.ensure_ollama_ready(winston.ai.model)
     await ws_manager.broadcast({"type": "ollama_status", "ollama": status})
 
+async def _on_timers_updated(timers: list[dict[str, Any]]) -> None:
+    await ws_manager.broadcast({"type": "timers_updated", "timers": timers})
+
+
+async def _on_timer_fired(timer_info: dict[str, Any]) -> None:
+    user_name = str(user_settings.get("user_name", "Usuario")).strip() or "Usuario"
+    label = str(timer_info.get("label", "Temporizador"))
+    alert_text = f"⏰ ¡Tiempo cumplido, {user_name}! Aviso: {label}."
+    await ws_manager.broadcast({"type": "timer_finished", "timer": timer_info, "text": alert_text})
+    await ws_manager.broadcast({"type": "reply", "text": alert_text})
+    if winston.voice.enabled:
+        await speak_tracked(f"Atención {user_name}, ha terminado el temporizador: {label}.")
+    else:
+        await winston.events.publish("winston_state_changed", {"state": "speaking"})
+        await asyncio.sleep(2.5)
+        await winston.events.publish("winston_state_changed", {"state": "idle"})
+
 
 @app.on_event("startup")
 async def startup_event() -> None:
+    timer_manager.set_callbacks(_on_timers_updated, _on_timer_fired)
     await winston.start()
     asyncio.create_task(asyncio.to_thread(winston.voice.listener._get_model))
     asyncio.create_task(_check_ollama_background())
@@ -337,6 +356,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         "game_mode": winston.game_mode,
         "overlay_mode": ws_manager.overlay_mode,
         "memories": winston.memory.list_memories(),
+        "timers": timer_manager.get_serialized_timers(),
         "update_available": updater.available_update,
     })
 
@@ -435,6 +455,11 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 if mem_id > 0:
                     winston.memory.remove_memory(mem_id)
                     await ws_manager.broadcast({"type": "memories", "items": winston.memory.list_memories()})
+
+            elif msg_type == "cancel_timer":
+                tid = str(data.get("id", "")).strip()
+                if tid:
+                    await timer_manager.cancel_by_id(tid)
 
     except WebSocketDisconnect:
         ws_manager.disconnect(websocket)
