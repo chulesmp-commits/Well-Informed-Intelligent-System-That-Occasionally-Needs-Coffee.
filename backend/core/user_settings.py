@@ -286,8 +286,10 @@ class UserSettingsManager:
 
         repo = settings.github_repo.strip().rstrip(".")
         issues_url = f"https://github.com/{repo}/issues/new?title=Reporte+Winston+v{settings.app_version}"
-        webbrowser.open(issues_url)
+        try:
+         os.startfile(issues_url)  # type: ignore[attr-defined]
+        except Exception:
+         webbrowser.open(issues_url)
         return {"url": issues_url, "preview": report_body}
-
 
 user_settings = UserSettingsManager() 

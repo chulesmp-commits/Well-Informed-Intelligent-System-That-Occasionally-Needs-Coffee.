@@ -379,11 +379,18 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                     asyncio.create_task(_run_model_pull_task(target))
 
             elif msg_type == "report_bug":
-                res = await asyncio.to_thread(user_settings.prepare_bug_report)
-                await websocket.send_json({
-                    "type": "bug_report_ready",
-                    "url": res["url"],
-                })
+             try:
+                 res = await asyncio.to_thread(user_settings.prepare_bug_report)
+                 await websocket.send_json({
+                     "type": "bug_report_ready",
+                     "url": res["url"],
+                 })
+             except Exception as e:
+                 logger.exception("Error preparando reporte de fallo")
+                 await websocket.send_json({
+                     "type": "reply",
+                     "text": f"⚠️ No se pudo preparar el reporte: {e}",
+                 })
 
             elif msg_type == "chat":
                 user_text = str(data.get("text", "")).strip()
