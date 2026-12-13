@@ -257,6 +257,10 @@ class UserSettingsManager:
         sanitized_lines: list[str] = []
         sanitized_lines: list[str] = []
         for line in raw_lines:
+         if "Evento emitido -> 'audio_level'" in line:
+             continue
+         if "Audio captado en segundo plano:" in line:
+             line = line.split("Audio captado en segundo plano:", 1)[0] + "Audio captado en segundo plano: [OMITIDO]"
          clean = line.replace(home_dir, r"C:\Users\[USUARIO]")
          clean = re.sub(
              r"[A-Za-z]:\\Users\\[^\\/\s]+",
@@ -264,6 +268,7 @@ class UserSettingsManager:
              clean,
          )
          sanitized_lines.append(clean)
+        sanitized_lines = sanitized_lines[-50:]
 
         report_body = (
             f"### Entorno\n"
