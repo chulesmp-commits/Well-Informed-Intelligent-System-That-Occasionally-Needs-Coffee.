@@ -4,6 +4,7 @@ from typing import Any, Awaitable, Callable
 import httpx
 from loguru import logger
 from backend.core.config import settings
+from backend.core.user_settings import user_settings
 from backend.memory.manager import MemoryManager
 from backend.pc_control.executor import PCController
 from backend.pc_control.tools import OLLAMA_TOOLS_SCHEMA
@@ -49,6 +50,9 @@ class AIEngine:
         self.max_history_messages = 16
 
     def _build_system_prompt(self) -> str:
+        current_user = str(user_settings.get("user_name", "Usuario")).strip() or "Usuario"
+        user_line = f"Nombre del usuario actual: {current_user}. Dirígete a esta persona por su nombre cuando sea natural."
+
         if hasattr(self.memory, "get_memory_context"):
             memory_block = self.memory.get_memory_context()
         else:
@@ -65,8 +69,8 @@ class AIEngine:
                 memory_block = "\n".join(lines)
 
         if not memory_block:
-            return BASE_SYSTEM_PROMPT
-        return f"{BASE_SYSTEM_PROMPT}\n\n{memory_block}"
+            return f"{BASE_SYSTEM_PROMPT}\n\n{user_line}"
+        return f"{BASE_SYSTEM_PROMPT}\n\n{user_line}\n\n{memory_block}"
 
     async def unload_model(self) -> bool:
         """Descarga el modelo de la VRAM de la GPU inmediatamente (Modo Juego)."""

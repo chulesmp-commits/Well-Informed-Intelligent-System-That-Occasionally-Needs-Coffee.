@@ -136,10 +136,7 @@
       gap: 8px;
     }
 
-    .voice-row {
-      display: flex;
-      gap: 6px;
-    }
+    .voice-row { display: flex; gap: 6px; }
     .voice-row button { flex: 1; }
 
     #stopSpeakBtn {
@@ -148,9 +145,7 @@
       border-color: var(--danger);
       color: #fda4af;
     }
-    body[data-state="speaking"] #stopSpeakBtn {
-      display: inline-block;
-    }
+    body[data-state="speaking"] #stopSpeakBtn { display: inline-block; }
 
     .overlay-selector {
       width: 100%;
@@ -246,36 +241,64 @@
     .main-chat.drag-over .drop-overlay { display: flex; }
 
     .chat-header {
-      padding: 16px 24px;
+      padding: 12px 20px;
       border-bottom: 1px solid var(--panel-border);
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 0.85rem;
+      gap: 10px;
+      font-size: 0.84rem;
       color: var(--muted);
     }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-header {
+      padding: 6px 11px;
+      font-size: 0.78rem;
+      border-radius: 8px;
+    }
 
-    .update-banner {
+    .banner {
       display: none;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 11px 20px;
+      padding: 10px 20px;
+      font-size: 0.83rem;
+    }
+    .banner.visible { display: flex; }
+
+    .update-banner {
       background: linear-gradient(90deg, rgba(16, 185, 129, 0.18), rgba(56, 189, 248, 0.18));
       border-bottom: 1px solid var(--success);
-      font-size: 0.84rem;
     }
-    .update-banner.visible { display: flex; }
-    .update-info strong { color: #6ee7b7; }
-    .update-info span { display: block; font-size: 0.76rem; color: var(--text); opacity: 0.9; margin-top: 2px; }
+    .update-banner strong { color: #6ee7b7; }
+    .update-banner span { display: block; font-size: 0.75rem; color: var(--text); opacity: 0.9; margin-top: 2px; }
     .btn-update {
       background: var(--success);
       color: #042f2e;
       border: none;
       white-space: nowrap;
-      padding: 8px 14px;
+      padding: 7px 14px;
     }
     .btn-update:hover { background: #34d399; }
+
+    .ollama-banner {
+      background: rgba(245, 158, 11, 0.16);
+      border-bottom: 1px solid var(--amber);
+    }
+    .ollama-banner strong { color: #fcd34d; }
+    .ollama-banner span { display: block; font-size: 0.75rem; color: var(--text); opacity: 0.9; margin-top: 2px; }
+    .btn-amber {
+      background: var(--amber);
+      color: #1c1917;
+      border: none;
+      white-space: nowrap;
+      padding: 7px 14px;
+    }
 
     .messages {
       flex: 1;
@@ -438,14 +461,19 @@
     .modal-backdrop.open { display: flex; }
     .modal-box {
       background: #0f172a;
-      border: 2px solid var(--danger);
-      box-shadow: 0 0 40px rgba(244, 63, 94, 0.35);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.65);
       border-radius: 16px;
       padding: 24px;
-      max-width: 440px;
-      width: 90%;
+      max-width: 470px;
+      width: 92%;
     }
-    .modal-box h2 { color: var(--danger); font-size: 1.05rem; margin-bottom: 10px; }
+    .modal-box.danger {
+      border: 2px solid var(--danger);
+      box-shadow: 0 0 40px rgba(244, 63, 94, 0.35);
+    }
+    .modal-box h2 { color: var(--accent); font-size: 1.05rem; margin-bottom: 14px; }
+    .modal-box.danger h2 { color: var(--danger); margin-bottom: 10px; }
     .modal-box pre {
       background: #070b14;
       padding: 10px;
@@ -454,6 +482,48 @@
       margin: 12px 0 18px;
       overflow-x: auto;
     }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .form-group label {
+      font-size: 0.8rem;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+    .form-group input[type="text"],
+    .form-group select {
+      background: var(--bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 9px 12px;
+      color: var(--text);
+      font-size: 0.88rem;
+      outline: none;
+    }
+    .form-group input[type="text"]:focus,
+    .form-group select:focus { border-color: var(--accent); }
+    .form-hint {
+      font-size: 0.73rem;
+      color: var(--muted);
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: rgba(7, 11, 20, 0.6);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      margin-bottom: 16px;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    .checkbox-row input { width: 16px; height: 16px; accent-color: var(--accent); }
+
     .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
     .btn-approve { background: var(--success); color: #042f2e; border: none; }
     .btn-deny { background: var(--danger); color: #fff; border: none; }
@@ -503,16 +573,20 @@
 
   <main class="main-chat" id="mainChat">
     <div class="drop-overlay">
-      <span>Suelta aquí un archivo, código o captura de pantalla</span>
+      <span>Suelta aquí un archivo, código o imagen</span>
       <small style="color:var(--muted);font-weight:400;">Winston leerá su contenido automáticamente</small>
     </div>
 
     <header class="chat-header">
-      <span id="headerTitle">CONSOLA DE MANDO DIRECTO • Alt+W</span>
-      <span id="connStatus">Conectando...</span>
+      <span id="headerTitle">CONSOLA DE MANDO • Alt+W</span>
+      <div class="header-actions">
+        <span id="connStatus" style="margin-right:6px;">Conectando...</span>
+        <button class="btn-header" onclick="reportBug()" title="Copiar registro limpio y abrir GitHub Issues">🐞 Reportar fallo</button>
+        <button class="btn-header active" onclick="openSettings()" title="Ajustes de usuario y modelo">⚙️ Ajustes</button>
+      </div>
     </header>
 
-    <div class="update-banner" id="updateBanner">
+    <div class="banner update-banner" id="updateBanner">
       <div class="update-info">
         <strong id="updateTitle">Nueva actualización disponible</strong>
         <span id="updateNotes">Hay una nueva versión lista en GitHub.</span>
@@ -520,12 +594,23 @@
       <button class="btn-update" id="updateBtn" onclick="startUpdate()">Actualizar ahora</button>
     </div>
 
+    <div class="banner ollama-banner" id="ollamaBanner">
+      <div>
+        <strong id="ollamaBannerTitle">Aviso del motor Ollama</strong>
+        <span id="ollamaBannerText">Comprobando estado del modelo...</span>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn-amber" id="pullModelBtn" onclick="pullConfiguredModel()" style="display:none;">Descargar modelo</button>
+        <button class="btn-header" onclick="recheckOllama()">Reintentar</button>
+      </div>
+    </div>
+
     <section class="messages" id="messages"></section>
 
     <div class="quick-chips">
       <button class="chip" onclick="sendQuick('¿Cómo está de recursos mi ordenador?')">Estado del PC</button>
       <button class="chip" onclick="sendQuick('Resume lo que acabo de copiar en el portapapeles')">Leer portapapeles</button>
-      <button class="chip" onclick="sendQuick('Activa el modo juego')">Liberar RTX 5060</button>
+      <button class="chip" onclick="sendQuick('Activa el modo juego')">Liberar GPU</button>
     </div>
 
     <div class="attachment-preview" id="attachmentPreview">
@@ -535,7 +620,7 @@
 
     <form class="input-bar" onsubmit="handleSend(event)">
       <input type="file" id="filePicker" style="display:none" onchange="handleFileSelect(event)" />
-      <button type="button" onclick="document.getElementById('filePicker').click()" title="Adjuntar archivo o captura">📎</button>
+      <button type="button" onclick="document.getElementById('filePicker').click()" title="Adjuntar archivo o imagen">📎</button>
       <input id="chatInput" type="text" placeholder="Escribe, arrastra un archivo o di 'Winston'..." autocomplete="off" />
       <button type="submit" class="active">Enviar</button>
     </form>
@@ -550,8 +635,50 @@
     <div class="mem-list" id="memList"></div>
   </aside>
 
-  <div class="modal-backdrop" id="approvalModal">
+  <!-- Modal Ajustes Multi-Usuario -->
+  <div class="modal-backdrop" id="settingsModal">
     <div class="modal-box">
+      <h2>⚙️ AJUSTES DE W.I.N.S.T.O.N.</h2>
+
+      <div class="form-group">
+        <label for="cfgUserName">Tu nombre</label>
+        <input id="cfgUserName" type="text" placeholder="Ej. Jesús, Carlos..." />
+        <span class="form-hint">Winston usará este nombre al saludarte y conversar contigo.</span>
+      </div>
+
+      <div class="form-group">
+        <label for="cfgModel">Modelo de Ollama</label>
+        <input id="cfgModel" type="text" list="ollamaModelsList" placeholder="Ej. qwen3.5:9b" />
+        <datalist id="ollamaModelsList"></datalist>
+        <span class="form-hint">Recomendados: <code>qwen3.5:9b</code> (8–12 GB VRAM) o <code>qwen3.5:4b</code> / <code>llama3.2</code> (PCs más ligeros).</span>
+      </div>
+
+      <div class="form-group">
+        <label for="cfgVoice">Voz neural (Edge-TTS)</label>
+        <select id="cfgVoice">
+          <option value="en-US-BrianMultilingualNeural">Brian Multilingual (Mayordomo suave)</option>
+          <option value="es-ES-AlvaroNeural">Álvaro (Español de España - Masculina)</option>
+          <option value="es-ES-ElviraNeural">Elvira (Español de España - Femenina)</option>
+          <option value="es-MX-JorgeNeural">Jorge (Español Latino - Masculina)</option>
+          <option value="es-MX-DaliaNeural">Dalia (Español Latino - Femenina)</option>
+        </select>
+      </div>
+
+      <label class="checkbox-row">
+        <input id="cfgAutostart" type="checkbox" />
+        <span>Iniciar Winston automáticamente al encender Windows</span>
+      </label>
+
+      <div class="modal-actions">
+        <button type="button" onclick="closeSettings()">Cancelar</button>
+        <button type="button" class="btn-approve" onclick="saveSettings()">Guardar ajustes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Autonomía Supervisada -->
+  <div class="modal-backdrop" id="approvalModal">
+    <div class="modal-box danger">
       <h2>AUTONOMÍA SUPERVISADA — AUTORIZACIÓN REQUERIDA</h2>
       <p id="approvalDesc">Winston solicita permiso para ejecutar una acción sensible:</p>
       <pre id="approvalDetails"></pre>
@@ -575,6 +702,13 @@
     let ws;
     let currentApprovalId = null;
     let pendingAttachment = null;
+    let greetedOnce = false;
+    let currentSettings = {
+      user_name: "Usuario",
+      model: "qwen3.5:9b",
+      tts_voice: "en-US-BrianMultilingualNeural",
+      autostart_windows: false,
+    };
     const streamBubbles = {};
 
     function connectWS() {
@@ -590,7 +724,13 @@
         const msg = JSON.parse(event.data);
 
         if (msg.type === "init") {
-          document.getElementById("modelLabel").textContent = `MODELO: ${msg.model}`;
+          currentSettings = {
+            user_name: msg.user_name || "Usuario",
+            model: msg.model || "qwen3.5:9b",
+            tts_voice: msg.tts_voice || "en-US-BrianMultilingualNeural",
+            autostart_windows: !!msg.autostart_windows,
+          };
+          document.getElementById("modelLabel").textContent = `MODELO: ${currentSettings.model}`;
           if (msg.version) {
             document.getElementById("headerTitle").textContent = `CONSOLA DE MANDO • v${msg.version} • Alt+W`;
           }
@@ -599,10 +739,42 @@
           updateGameBtn(msg.game_mode);
           document.getElementById("overlaySelect").value = msg.overlay_mode || "both";
           renderMemories(msg.memories || []);
-          if (msg.update_available) {
-            showUpdateBanner(msg.update_available);
+          if (msg.update_available) showUpdateBanner(msg.update_available);
+          if (msg.ollama_status) updateOllamaBanner(msg.ollama_status);
+          if (!greetedOnce) {
+            greetedOnce = true;
+            addMessage("winston", `Sistemas residentes en línea, ${currentSettings.user_name}. Di 'Winston' cuando me necesites.`);
           }
-          addMessage("winston", "Sistemas residentes en línea, Jesús. Di 'Winston' cuando me necesites.");
+        } else if (msg.type === "settings_updated") {
+          currentSettings = {
+            user_name: msg.user_name,
+            model: msg.model,
+            tts_voice: msg.tts_voice,
+            autostart_windows: !!msg.autostart_windows,
+          };
+          document.getElementById("modelLabel").textContent = `MODELO: ${currentSettings.model}`;
+          if (msg.ollama) updateOllamaBanner(msg.ollama);
+          addMessage("winston", `Ajustes guardados, ${currentSettings.user_name}. Modelo activo: ${currentSettings.model}.`);
+        } else if (msg.type === "ollama_status") {
+          updateOllamaBanner(msg.ollama);
+        } else if (msg.type === "model_pull_progress") {
+          const btn = document.getElementById("pullModelBtn");
+          document.getElementById("ollamaBannerText").textContent = msg.status;
+          if (msg.progress < 0) {
+            btn.disabled = false;
+            btn.textContent = "Reintentar descarga";
+          } else if (msg.progress >= 100) {
+            btn.disabled = false;
+            btn.style.display = "none";
+          } else {
+            btn.disabled = true;
+            btn.textContent = `Descargando ${msg.progress}%`;
+          }
+        } else if (msg.type === "bug_report_ready") {
+          addMessage(
+            "winston",
+            "📋 He copiado el registro limpio (sin rutas personales) a tu portapapeles y he abierto GitHub Issues. Solo tienes que pegarlo con Ctrl + V."
+          );
         } else if (msg.type === "update_available") {
           showUpdateBanner(msg.update);
         } else if (msg.type === "update_progress") {
@@ -671,17 +843,87 @@
       };
     }
 
+    function updateOllamaBanner(info) {
+      const banner = document.getElementById("ollamaBanner");
+      const pullBtn = document.getElementById("pullModelBtn");
+      const datalist = document.getElementById("ollamaModelsList");
+
+      if (Array.isArray(info.installed_models)) {
+        datalist.innerHTML = info.installed_models.map(m => `<option value="${m}"></option>`).join("");
+      }
+
+      if (!info || info.status === "ready" || info.status === "checking") {
+        banner.classList.remove("visible");
+        pullBtn.style.display = "none";
+        return;
+      }
+
+      document.getElementById("ollamaBannerTitle").textContent =
+        info.status === "missing_model" ? "Modelo pendiente de descarga" : "Ollama no disponible";
+      document.getElementById("ollamaBannerText").textContent = info.message || "";
+      pullBtn.style.display = info.status === "missing_model" ? "inline-block" : "none";
+      pullBtn.disabled = false;
+      pullBtn.textContent = "Descargar modelo";
+      banner.classList.add("visible");
+    }
+
+    function recheckOllama() {
+      if (ws) ws.send(JSON.stringify({ type: "check_ollama" }));
+    }
+
+    function pullConfiguredModel() {
+      if (!ws) return;
+      const btn = document.getElementById("pullModelBtn");
+      btn.disabled = true;
+      btn.textContent = "Iniciando...";
+      ws.send(JSON.stringify({ type: "pull_model", model: currentSettings.model }));
+    }
+
+    function openSettings() {
+      document.getElementById("cfgUserName").value = currentSettings.user_name || "";
+      document.getElementById("cfgModel").value = currentSettings.model || "qwen3.5:9b";
+      const voiceSelect = document.getElementById("cfgVoice");
+      voiceSelect.value = currentSettings.tts_voice || "en-US-BrianMultilingualNeural";
+      document.getElementById("cfgAutostart").checked = !!currentSettings.autostart_windows;
+      document.getElementById("settingsModal").classList.add("open");
+    }
+
+    function closeSettings() {
+      document.getElementById("settingsModal").classList.remove("open");
+    }
+
+    function saveSettings() {
+      if (!ws) return;
+      ws.send(JSON.stringify({
+        type: "save_settings",
+        settings: {
+          user_name: document.getElementById("cfgUserName").value,
+          ai_model: document.getElementById("cfgModel").value,
+          tts_voice: document.getElementById("cfgVoice").value,
+          autostart_windows: document.getElementById("cfgAutostart").checked,
+        },
+      }));
+      closeSettings();
+    }
+
+    function reportBug() {
+      if (ws) ws.send(JSON.stringify({ type: "report_bug" }));
+    }
+
     function stopSpeaking() {
       if (ws) ws.send(JSON.stringify({ type: "stop_speaking" }));
     }
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && document.body.dataset.state === "speaking") {
-        stopSpeaking();
+      if (e.key === "Escape") {
+        if (document.getElementById("settingsModal").classList.contains("open")) {
+          closeSettings();
+        } else if (document.body.dataset.state === "speaking") {
+          stopSpeaking();
+        }
       }
     });
 
-    // Drag & Drop y selector de archivos
     const mainChat = document.getElementById("mainChat");
     mainChat.addEventListener("dragover", (e) => {
       e.preventDefault();

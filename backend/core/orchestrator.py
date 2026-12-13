@@ -2,6 +2,7 @@ import asyncio
 from loguru import logger
 from backend.core.config import settings
 from backend.core.events import EventBus
+from backend.core.user_settings import user_settings
 from backend.memory.manager import MemoryManager
 from backend.pc_control.executor import PCController, ApprovalCallback
 from backend.agent.autonomous import AutonomousAgent
@@ -24,8 +25,18 @@ class WinstonCore:
             pc_control=self.pc_control,
             agent_callback=self.run_autonomous_goal,
         )
+        self.apply_user_settings()
         self.is_running = False
         self.game_mode = False
+
+    def apply_user_settings(self) -> None:
+        """Sincroniza el modelo de IA y la voz neural con data/settings.json."""
+        saved_model = str(user_settings.get("ai_model", settings.default_ai_model)).strip()
+        saved_voice = str(user_settings.get("tts_voice", settings.tts_voice)).strip()
+        if saved_model:
+            self.ai.model = saved_model
+        if saved_voice:
+            self.voice.speaker.voice = saved_voice
 
     async def start(self) -> None:
         self.is_running = True
@@ -67,10 +78,11 @@ class WinstonCore:
         on_chunk: ChunkCallback | None = None,
         images: list[str] | None = None,
     ) -> str:
+        user_name = str(user_settings.get("user_name", "Usuario")).strip() or "Usuario"
         lower = text.lower().strip(" .¡!¿?")
         if any(p in lower for p in ["activa el modo juego", "activar modo juego", "modo juego activado"]):
             await self.set_game_mode(True)
-            msg = "Modo Juego activado, Jesús. He vaciado la memoria de tu RTX 5060 y pausado los sensores."
+            msg = f"Modo Juego activado, {user_name}. He vaciado la memoria de la GPU y pausado los sensores."
             if on_chunk is not None:
                 await on_chunk(msg)
             return msg

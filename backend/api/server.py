@@ -9,6 +9,7 @@ from loguru import logger
 from backend.core.config import BASE_DIR, settings
 from backend.core.orchestrator import WinstonCore
 from backend.core.updater import updater
+from backend.core.user_settings import user_settings
 from backend.pc_control.clipboard_files import process_uploaded_attachment
 
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -80,7 +81,6 @@ _tts_aborted = False
 
 
 def _install_audio_abort_guards() -> None:
-    """Impide que frases pendientes en hilos secundarios empiecen a sonar tras pulsar Callar."""
     try:
         import pygame
         if not getattr(pygame.mixer.music, "_winston_guarded", False):
@@ -96,24 +96,8 @@ def _install_audio_abort_guards() -> None:
     except Exception:
         pass
 
-    try:
-        import sounddevice as sd
-        if not getattr(sd, "_winston_guarded", False):
-            _orig_sd_play = sd.play
-
-            def _guarded_sd_play(*args: Any, **kwargs: Any) -> Any:
-                if _tts_aborted:
-                    return None
-                return _orig_sd_play(*args, **kwargs)
-
-            sd.play = _guarded_sd_play  # type: ignore[assignment]
-            sd._winston_guarded = True  # type: ignore[attr-defined]
-    except Exception:
-        pass
-
 
 def _force_stop_audio_devices() -> None:
-    """Detiene cualquier reproducción TTS activa en Windows."""
     try:
         import pygame
         if pygame.mixer.get_init():
@@ -124,12 +108,6 @@ def _force_stop_audio_devices() -> None:
     try:
         import sounddevice as sd
         sd.stop()
-    except Exception:
-        pass
-    try:
-        win32com_client = __import__("win32com.client", fromlist=["client"])
-        speaker = win32com_client.Dispatch("SAPI.SpVoice")
-        speaker.Speak("", 3)
     except Exception:
         pass
     try:
@@ -250,10 +228,16 @@ async def _check_updates_background() -> None:
         await ws_manager.broadcast({"type": "update_available", "update": info})
 
 
+async def _check_ollama_background() -> None:
+    status = await user_settings.ensure_ollama_ready(winston.ai.model)
+    await ws_manager.broadcast({"type": "ollama_status", "ollama": status})
+
+
 @app.on_event("startup")
 async def startup_event() -> None:
     await winston.start()
     asyncio.create_task(asyncio.to_thread(winston.voice.listener._get_model))
+    asyncio.create_task(_check_ollama_background())
     asyncio.create_task(_check_updates_background())
     winston.voice.start_wake_word_loop(handle_wake_word_command)
 
@@ -323,6 +307,19 @@ async def _run_update_task() -> None:
     await updater.download_and_install(report)
 
 
+async def _run_model_pull_task(model_name: str) -> None:
+    async def report(status: str, progress: int) -> None:
+        await ws_manager.broadcast({
+            "type": "model_pull_progress",
+            "status": status,
+            "progress": progress,
+        })
+
+    ok = await user_settings.pull_model(model_name, report)
+    if ok:
+        await ws_manager.broadcast({"type": "ollama_status", "ollama": user_settings.ollama_status})
+
+
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
     await ws_manager.connect(websocket)
@@ -330,7 +327,11 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         "type": "init",
         "name": settings.winston_name,
         "version": settings.app_version,
+        "user_name": user_settings.get("user_name", "Usuario"),
         "model": winston.ai.model,
+        "tts_voice": winston.voice.speaker.voice,
+        "autostart_windows": user_settings.get("autostart_windows", False),
+        "ollama_status": user_settings.ollama_status,
         "voice_enabled": winston.voice.enabled,
         "wake_word_enabled": winston.voice.wake_word_enabled,
         "game_mode": winston.game_mode,
@@ -355,6 +356,34 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
 
             elif msg_type == "start_update":
                 asyncio.create_task(_run_update_task())
+
+            elif msg_type == "save_settings":
+                saved = user_settings.save(data.get("settings", {}))
+                winston.apply_user_settings()
+                status = await user_settings.ensure_ollama_ready(winston.ai.model)
+                await ws_manager.broadcast({
+                    "type": "settings_updated",
+                    "user_name": saved["user_name"],
+                    "model": winston.ai.model,
+                    "tts_voice": winston.voice.speaker.voice,
+                    "autostart_windows": saved["autostart_windows"],
+                    "ollama": status,
+                })
+
+            elif msg_type == "check_ollama":
+                asyncio.create_task(_check_ollama_background())
+
+            elif msg_type == "pull_model":
+                target = str(data.get("model", winston.ai.model)).strip()
+                if target:
+                    asyncio.create_task(_run_model_pull_task(target))
+
+            elif msg_type == "report_bug":
+                res = await asyncio.to_thread(user_settings.prepare_bug_report)
+                await websocket.send_json({
+                    "type": "bug_report_ready",
+                    "url": res["url"],
+                })
 
             elif msg_type == "chat":
                 user_text = str(data.get("text", "")).strip()
