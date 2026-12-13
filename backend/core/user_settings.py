@@ -255,10 +255,15 @@ class UserSettingsManager:
             raw_lines = ["(Sin archivo winston.log registrado todavía)"]
 
         sanitized_lines: list[str] = []
+        sanitized_lines: list[str] = []
         for line in raw_lines:
-            clean = line.replace(home_dir, r"C:\Users\[USUARIO]")
-            clean = re.sub(r"[A-Za-z]:\\Users\\[^\\/\s]+", r"C:\Users\[USUARIO]", clean)
-            sanitized_lines.append(clean)
+         clean = line.replace(home_dir, r"C:\Users\[USUARIO]")
+         clean = re.sub(
+             r"[A-Za-z]:\\Users\\[^\\/\s]+",
+             lambda _: r"C:\Users\[USUARIO]",
+             clean,
+         )
+         sanitized_lines.append(clean)
 
         report_body = (
             f"### Entorno\n"
