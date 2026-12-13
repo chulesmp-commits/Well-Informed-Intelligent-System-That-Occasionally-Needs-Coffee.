@@ -289,7 +289,7 @@ class UserSettingsManager:
             except Exception as e:
                 logger.warning(f"No se pudo copiar reporte al portapapeles: {e}")
 
-        repo = settings.github_repo.strip().rstrip(".")
+        repo = settings.github_repo.strip()
         issues_url = f"https://github.com/{repo}/issues/new?title=Reporte+Winston+v{settings.app_version}"
         try:
          os.startfile(issues_url)  # type: ignore[attr-defined]
