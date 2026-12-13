@@ -127,8 +127,8 @@ def _force_stop_audio_devices() -> None:
     except Exception:
         pass
     try:
-        import win32com.client
-        speaker = win32com.client.Dispatch("SAPI.SpVoice")
+        win32com_client = __import__("win32com.client", fromlist=["client"])
+        speaker = win32com_client.Dispatch("SAPI.SpVoice")
         speaker.Speak("", 3)
     except Exception:
         pass
